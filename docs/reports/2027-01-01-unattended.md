@@ -1,6 +1,6 @@
 # Unattended run, from 2027-01-01
 
-Next: D7, O5
+Next: D7, O6
 
 The developer went unattended after the spawn marker merge. His words: coordinate with the capture zones planner for new plans (tell it when parts of its runway merged), and with the visual fidelity session when a calm machine is needed; he hopes no large smoke run is needed soon.
 
@@ -18,7 +18,8 @@ The developer went unattended after the spawn marker merge. His words: coordinat
 - O1 `feature/capture-zones` needs `main` merged in before its end. The merge changes files under `.claude/skills`, which my sandbox keeps read-only, and I may not go around that. One command from the repo root does it, when no agent works on that branch: `git -C .claude/worktrees/capture-zones merge main`. The first pieces can run without it.
 - O2 To playtest: P-HUD-68, the large scoreboard on Shift+Tab, with game version 2653C on every machine.
 - O3 The last debt-critic audit was on 2026-12-06, more than two weeks ago; I can run one on your word.
-- O4 Two finished worktrees cannot be removed without force: the sandbox left an empty `.vscode` in each. Nothing in them is needed, both branches are merged. `git worktree remove --force .claude/worktrees/agent-ad4ab5f33d2cfff1b` and the same for `agent-a41016a8ec4836ceb` and `agent-a0b1c5a002aceefaa`; later ones are added here.
+- O4 The finished worktrees of the capture-zones pieces cannot be removed without force: the sandbox left an empty `.vscode` in each. Nothing in them is needed, both branches are merged. `git worktree remove --force .claude/worktrees/agent-ad4ab5f33d2cfff1b` and the same for `agent-a41016a8ec4836ceb`, `agent-a0b1c5a002aceefaa` and `agent-af6af395d24f30d31`; later ones are added here.
+- O5 Capture zones piece 4 (the look): which pair runs it? The planner recommends `art-ultra`. The plan itself is not written yet.
 
 ## Plans
 
@@ -63,3 +64,10 @@ CTF puts a side base's flag in play; bringing it home gives the team the base an
 MERGED 81bc514cb into the feature branch; same tree as the reviewed one: unit stage green (1220), the other three gates green. Smoke deferred to the branch end.
 Checklist (on the branch): STATUS unchanged (its summary holds); status/modes.md and status/maps.md touched; issues unchanged (leftovers in the runway); PLAYTEST unchanged (a step comes with piece 3b); KEYS, MAP unchanged; plan removed, runway state rewritten; worktree: O4.
 Runs: coder 33 calls, 38 min; tester 75, 13 min; reviewer 42, 3 min; 24 files.
+
+### Capture zones piece 3: lost spawns on the host (feature/capture-zones)
+
+When a side base is lost, the server forgets picks in it, refuses new ones and takes out a body still waiting to spawn there, without a death and with one chat line; a player past the wait stays. No fix round. The review's two low defects (a repeated refusal after CTF changes to duel, a bake check for maps without a home zone) are in the runway for the cleanup plan.
+MERGED b94de0bb1 into the feature branch; only plan files differ from the reviewed tree: unit stage green (1222), the other three gates green. Smoke deferred to the branch end.
+Checklist (on the branch): STATUS unchanged (its summary holds); status/modes.md touched; issues unchanged (leftovers in the runway); PLAYTEST unchanged (a step comes with piece 3b); KEYS, MAP unchanged; plan removed, runway state rewritten; worktree: O4.
+Runs: coder 28 calls, 39 min; tester 48, 9 min; reviewer 30, 4 min; 11 files.
