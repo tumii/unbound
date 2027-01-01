@@ -224,7 +224,8 @@ struct LocalPlayerView {
     ///   (k_spectator_team while watching or unspawned in a ladder mode) --
     ///   valid without a body, unlike `state.spawn.team_id`.
     /// \detail Published by all three thread mains every frame from their own
-    ///   session_team.
+    ///   session_team. On a client without an agent id a team pick reads 0 (k_spectator_team for a
+    ///   spectate request) until a k_team_assigned or a stats row names the team.
     std::uint8_t server_team = 0;
     /// \brief How many times the server has moved this player by command (/team, /spec) this
     ///   session; the render thread reacts when the value changes.
@@ -241,8 +242,8 @@ struct LocalPlayerView {
     ///   count does not lower it (runClientThread, "Mode changes"). It never falls.
     std::uint32_t mode_changes = 0;
     /// \brief How many times the server gave the local player no body this session: a refused
-    ///   non-reserve spawn request or a refused death respawn (no spawn on record, out of lives,
-    ///   suit full, out of the round). The shell reacts when the value rises.
+    ///   non-reserve spawn request or a refused death respawn (no spawn on record, a lost spawn
+    ///   spot, out of lives, suit full, out of the round). The shell reacts when the value rises.
     /// \detail Published by the local, host and client thread mains
     ///   (SessionViewBuilder::setRespawnRefusals): local play and the host count their own
     ///   refusals of the ego (GameHost::localRespawnRefusals), a client counts the

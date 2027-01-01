@@ -4,6 +4,8 @@
 
 #include <cstdint>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
@@ -11,6 +13,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/gender.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
@@ -113,6 +116,75 @@ TEST(DuelSpawnStateTest, TheFlagIsTheSharedPredicateForEveryModeAndPhase) {
                 << int(kind) << "/" << int(phase);
         }
     }
+}
+
+// --- pickStillUsable ----------------------------------------------------------
+
+struct Pick {
+    double x_mm = 0.0;
+    double y_mm = 0.0;
+};
+constexpr Pick k_home{-20'000.0, 0.0};
+constexpr Pick k_side_base{0.0, 0.0};
+constexpr Pick k_no_zone{0.0, 50'000.0};
+
+// Team 1's home zone and the spawn zone of one flag zone, which nobody owns as authored.
+GameMap sideBaseMap() {
+    auto const area = [](Pick at, std::uint8_t team, std::int32_t zone_index) {
+        SpawnZone z;
+        z.footprint.shape = RegionShape::k_circle;
+        z.footprint.center_x_mm = at.x_mm;
+        z.footprint.center_y_mm = at.y_mm;
+        z.footprint.radius_mm = 3000.0;
+        z.team_id = team;
+        z.zone_index = zone_index;
+        return z;
+    };
+    GameMap map;
+    map.width_m = 2000.0;
+    map.depth_m = 2000.0;
+    map.cell_size_m = 2000.0;
+    MapZone side;
+    side.kind = MapZoneKind::k_flag;
+    side.footprint = area(k_side_base, 0, 0).footprint;
+    map.zones = {side};
+    map.spawn_zones = {area(k_home, 1, k_spawn_zone_unlinked), area(k_side_base, 0, 0)};
+    return map;
+}
+
+bool usable(std::vector<std::uint8_t> owners, std::uint8_t team, Pick at) {
+    MatchStateData state;
+    state.zone_owners = std::move(owners);
+    return pickStillUsable(sideBaseMap(), state, team, at.x_mm, at.y_mm);
+}
+
+TEST(PickStillUsableTest, ASideBasePickIsUsableForItsOwnerOnly) {
+    EXPECT_TRUE(usable({1}, 1, k_side_base));
+    EXPECT_FALSE(usable({2}, 1, k_side_base)) << "the enemy has it";
+    EXPECT_FALSE(usable({0}, 1, k_side_base)) << "nobody has it";
+    EXPECT_FALSE(usable({k_zone_closed}, 1, k_side_base));
+}
+
+TEST(PickStillUsableTest, APickAtHomeOrInNoZoneIsUsableWhoeverOwnsTheSideBase) {
+    for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+        EXPECT_TRUE(usable({owner}, 1, k_home)) << int{owner};
+        EXPECT_TRUE(usable({owner}, 1, k_no_zone)) << int{owner};
+    }
+}
+
+TEST(PickStillUsableTest, AnOwnerListOfAnotherMapsSizeCountsAsTheAuthoredOwners) {
+    EXPECT_FALSE(usable({}, 1, k_side_base));
+    EXPECT_FALSE(usable({1, 1}, 1, k_side_base));
+    EXPECT_TRUE(usable({}, 1, k_home));
+    EXPECT_TRUE(usable({2, 2}, 1, k_home));
+}
+
+TEST(PickStillUsableTest, TeamZeroLosesOnlyAClosedSideBase) {
+    for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+        EXPECT_TRUE(usable({owner}, 0, k_side_base)) << int{owner};
+    }
+    EXPECT_TRUE(usable({}, 0, k_side_base));
+    EXPECT_FALSE(usable({k_zone_closed}, 0, k_side_base));
 }
 
 // --- sessionBodilessKind ------------------------------------------------------

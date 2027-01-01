@@ -24,8 +24,9 @@ struct DuelSpawnState {
     bool has_body = false;
     MatchPhase phase = MatchPhase::k_warmup;
     std::uint32_t round_index = 0;
-    /// \brief Whether the JOIN FUNNEL has ever confirmed a spawn this session (a real
-    ///   team/loadout/spawn-point pick, not the server's own ladder bookkeeping).
+    /// \brief Whether the JOIN FUNNEL has confirmed a spawn this session (a real
+    ///   team/loadout/spawn-point pick, not the server's own ladder bookkeeping) that can still be
+    ///   replayed: its spot is not lost (the session's pickStillUsable).
     /// \detail Without this, a team landing on the server BEFORE the funnel is walked
     ///   -- the ladder's own queue can do this on promotion, independent of any
     ///   click -- would read as "promoted, bodiless, go" and auto-spawn at
@@ -42,7 +43,7 @@ struct DuelSpawnState {
 ///   -- the state nothing but a spawn request resolves.
 /// \detail A live round is excluded: an eliminated duelist is bodiless there by
 ///   design and the server refuses it a body until the round ends. Also excluded:
-///   no confirmed spawn yet -- a promotion is only ever a REPLAY of a spawn the
+///   no confirmed, still usable spawn -- a promotion is only ever a REPLAY of a spawn the
 ///   funnel already produced, never a substitute for walking the funnel the first
 ///   time. Also excluded: `shootout_round_running` -- in a running shootout round a bodiless
 ///   player waits for its turn (shootout warmup asks as before, so a player out of the last

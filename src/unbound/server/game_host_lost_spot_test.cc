@@ -539,6 +539,26 @@ TEST(GameHostLostSpotRequestTest, AHeldBackRequestIsJudgedWhenItIsApplied) {
     expectToldOnce(p, 1);
 }
 
+// It learns the live owner from the answer, whatever its delayed view shows.
+TEST(GameHostLostSpotRequestTest, ADelayedJoinersRequestIsAnsweredFromTheLiveMatch) {
+    Rig rig;
+    rig.host.setSpectatorDelay(1);
+    Peer& p = rig.join(1);
+    rig.run(static_cast<int>(k_team_bodiless_live_ticks) + 2);
+    ASSERT_TRUE(rig.host.joinerDelayed(p.peer)) << "test setup";
+    ASSERT_NO_FATAL_FAILURE(rig.capture(2));
+
+    rig.askAndWait(p, k_spot);
+
+    EXPECT_EQ(p.id, k_unspawned_agent_id);
+    expectToldOnce(p, 1);
+
+    ASSERT_NO_FATAL_FAILURE(rig.capture(1));
+    rig.askAndWait(p, k_spot);
+    EXPECT_TRUE(rig.bodyIn(p.id, k_flag_area));
+    expectToldOnce(p, 1);
+}
+
 // --- a zone lost in a tick ------------------------------------------------------------------
 
 TEST(GameHostLostSpotTickTest, HeldBodiesAreGoneInTheTickOfTheCaptureWithoutADeath) {

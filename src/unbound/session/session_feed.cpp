@@ -25,6 +25,7 @@
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
@@ -210,6 +211,11 @@ void pushMatchEvent(MatchEventData const& event, std::int64_t now_ns,
                     std::deque<MatchEventTag>* ring) {
     ring->push_back(MatchEventTag{event, now_ns});
     while (ring->size() > k_max_match_event_backlog) ring->pop_front();
+}
+
+void dropZoneEvents(std::deque<MatchEventTag>* ring) {
+    std::erase_if(*ring,
+                  [](MatchEventTag const& tag) { return tag.event.zone_index != k_flag_no_zone; });
 }
 
 MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,

@@ -98,7 +98,8 @@ struct RegionPlacement {
 /// \detail Mirroring is OPT-IN here (it is opt-out for
 /// structures/regions): a team binding is not symmetric, so reflecting a
 /// team's zone onto the other half of a mirrored map would put that team
-/// on both sides. Only an unbound (team 0) zone usually wants it.
+/// on both sides. Usually only an unbound (team 0) zone wants it, but never
+/// one linked to a k_flag zone: the bake refuses to mirror that one.
 /// \todo ISSUE 26-07-31-04 Map compiler: zone mirroring keeps the team binding
 struct ZonePlacement {
     bool mirror = false;
@@ -432,7 +433,7 @@ struct LayerImage {
 /// "blocks", a non-empty array of structure objects parsed as top-level structures, except that
 /// kind arc or bend fails `kind <kind> cannot be a feature block` and "mirror", "carve_terrain",
 /// "carve_bottom_mm", "carve_inset_mm", "cuts", "slope" or "bowl_ends" fails `"<key>" is not
-/// supported in a feature block` and in a feature block an `outline_color` that is a string fails
+/// supported in a feature block` and an `outline_color` that is a string fails
 /// `<block>: "outline_color" must be a colour in a feature block`; or, without "blocks", for a
 /// rock or crystal the capsule keys "center_mm", "radius_mm", "half_length_mm", "tilt_deg",
 /// "tilt_toward_deg" and "ground_relative" on the entry itself, parsed as one capsule block; or,

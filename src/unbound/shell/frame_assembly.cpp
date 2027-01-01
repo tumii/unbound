@@ -17,6 +17,7 @@
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/rules/spawn_marker_visibility.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/rules/zone_flag_mode.hpp"
 #include "src/unbound/shell/follow_layout.hpp"
 #include "src/unbound/shell/frame_pacing.hpp"
 #include "src/unbound/shell/funnel.hpp"
@@ -31,6 +32,7 @@
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/ui/spectator_rows.hpp"
+#include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/gender.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/playback_speed.hpp"
@@ -582,9 +584,14 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         if (!panels.map_active) overlays.spawn_zone_veil = ui::k_map_inactive_veil_alpha;
     }
     std::span<std::uint8_t const> const zone_owners = zoneOwnersForMap(view, map);
+    bool const hides_neutral_zones = view.match.mode_announced &&
+                                     !modePlaysZoneFlags(view.match.mode) &&
+                                     isNumberedTeam(overlays.spawn_zone_team);
     overlays.spawn_zone_effective_teams.reserve(map.spawn_zones.size());
     for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
-        overlays.spawn_zone_effective_teams.push_back(effectiveSpawnZoneTeam(map, zone_owners, i));
+        std::uint8_t const team = effectiveSpawnZoneTeam(map, zone_owners, i);
+        overlays.spawn_zone_effective_teams.push_back(
+            hides_neutral_zones && team == k_zone_neutral ? k_zone_closed : team);
     }
     overlays.spawn_markers = spawnMarkersOf(in, context, funnel, playing);
     if (context.tutorial != nullptr && context.tutorial->marker.has_value()) {

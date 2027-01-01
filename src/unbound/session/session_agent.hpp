@@ -8,23 +8,32 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/world.hpp"
 
-// What every session thread main reads about its local agent: whether it has a body, the spawn
-// decision a duel promotion leaves to it, and its identity as an AgentIdentity. Pure, SDL-free.
+// What every session thread main reads about its local agent: whether it has a body, whether its
+// remembered spawn pick is still usable, the spawn decision a duel promotion leaves to it, and its
+// identity as an AgentIdentity. Pure, SDL-free.
 namespace unbound {
 
 /// \brief Whether some agent of `world` has `agent_id` (a body is present).
 [[nodiscard]] bool worldHasAgent(WorldState const& world, std::uint64_t agent_id);
 
+/// \brief Whether a pick at world point (x, y) can still be replayed for `local_team`:
+///   !spawnSpotLost(map, local_team, owners, x, y), with `owners` = `state.zone_owners` when it has
+///   one entry per map zone, else empty (the authored owners).
+/// \detail What a session thread passes on as `has_confirmed_spawn` of a pick it holds. Pure.
+[[nodiscard]] bool pickStillUsable(GameMap const& map, MatchStateData const& state,
+                                   std::uint8_t local_team, double x_mm, double y_mm);
+
 /// \brief The spawn decision the ladder's promotion leaves to the client (ui/duel_spawn.hpp),
 ///   from the state each session thread holds: `{round-based life of state.mode, local_team,
 ///   has_body, state.phase, state.round_index, has_confirmed_spawn,
 ///   shootoutRoundRunning(state.mode, state.phase)}`.
-/// \detail `has_confirmed_spawn` is whether the join funnel has ever produced a real spawn this
-///   session (see DuelSpawnState): whether the caller holds a funnel-confirmed spawn to replay,
-///   not just any default. "Round-based" is `rulesFor(state.mode).life == LifeKind::k_round_based`.
+/// \detail `has_confirmed_spawn` is whether the caller holds a funnel-confirmed spawn that is still
+///   usable (pickStillUsable), not just any default (see DuelSpawnState). "Round-based" is
+///   `rulesFor(state.mode).life == LifeKind::k_round_based`.
 [[nodiscard]] ui::DuelSpawnState duelSpawnState(MatchStateData const& state,
                                                 std::uint8_t local_team, bool has_body,
                                                 bool has_confirmed_spawn);

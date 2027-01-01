@@ -38,14 +38,18 @@ namespace unbound {
 ///   after an M-while-alive re-pick spawns the ego at the LATEST pick, never a stale pre-re-pick
 ///   one. Unlike `GameHost::respawnLocal`'s own `m_local_last_spawn_request` and a joiner's
 ///   `Joiner::last_spawn_request` (`game_host.cpp`'s `k_spawn_request` handler), which a request
-///   for a lost spot (spawnSpotLost) clears, it keeps such a pick. The body handed to
+///   for a lost spot (spawnSpotLost) clears, it keeps such a pick, and a promotion does not replay
+///   it while its spot is lost (pickStillUsable, session/session_agent.hpp); the host's default
+///   pick (GameHost, promotion) places the ego instead. The body handed to
 ///   `GameHost::respawnLocal` carries `RespawnRequest::hold_until_release`; the
 ///   remembered promotion state does not. Every loop iteration publishes
 ///   `GameHost::localRespawnRefusals()` as `LocalPlayerView::respawn_refusals`
 ///   (SessionViewBuilder::setRespawnRefusals). The session info
 ///   (`serve_settings.map_name`) is published via `SessionViewBuilder::setSession` at start and
 ///   again on every `/map` command this session's chat accepts, alongside
-///   `GameHost::changeMap` -- the same view a joining client learns the served map from.
+///   `GameHost::changeMap` -- the same view a joining client learns the served map from. Every
+///   command that rebuilds the world (HostCommandOutcome::world_rebuilt) drops the events that name
+///   a zone from the match view (dropZoneEvents, session/session_feed.hpp).
 ///   The out-of-band overview queries (live match and terrain) are answered through an
 ///   OverviewLog (session/overview_log.hpp) of serve_settings.spectator_delay_s: while
 ///   GameHost::matchDelayed() (a delay above 0 outside the ladder modes) the answer is as the

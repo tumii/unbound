@@ -1977,6 +1977,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/physics:types",
+        "//src/unbound/rules:zone_flag_mode",
         "//src/unbound/world:map_data",
         "//src/unbound/world:map_flag_modes",
         "//unbound/game:game_mode",

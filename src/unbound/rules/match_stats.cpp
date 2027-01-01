@@ -133,8 +133,7 @@ void mergeHighlight(StatHighlight& into, StatHighlight const& from, bool larger)
 }
 
 /// \brief The index of the flag a FlagEvent without a zone names (see foldMatchStatsStep step 4),
-/// or
-///   empty; never a zone flag.
+///   or empty; never a zone flag.
 std::optional<std::size_t> flagIndexOf(StatsStepInputs const& in, FlagEvent const& event) {
     std::optional<std::size_t> fallback;
     std::size_t const count = std::min(in.before.flags.size(), in.after.flags.size());

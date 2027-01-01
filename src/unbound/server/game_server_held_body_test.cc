@@ -97,6 +97,22 @@ TEST(WithdrawHeldBodyTest, RowNameTeamAndLadderPlaceStay) {
     EXPECT_EQ(server.queue(), ladder);
 }
 
+// The uid shows in what a reconnect under it does: it takes over the departed player's row.
+TEST(WithdrawHeldBodyTest, TheUidStays) {
+    constexpr std::uint64_t k_uid = 555;
+    GameServer server = liveServer();
+    server.setAgentUid(k_player, k_uid);
+
+    ASSERT_TRUE(server.withdrawHeldBody(k_player));
+    server.tick();
+
+    server.removeAgent(k_player);
+    ASSERT_TRUE(server.stats().contains(k_player)) << "test setup: a departed row waits";
+    std::uint64_t const back = server.addAgent(bodyOf(k_player, 1, 0));
+    server.setAgentUid(back, k_uid);
+    EXPECT_FALSE(server.stats().contains(k_player)) << "the uid no longer named the player";
+}
+
 TEST(WithdrawHeldBodyTest, TheNextBodyHasThePouchTheWithdrawnOneHad) {
     GameServer server = liveServer();
     PlayerState used = *bodyIn(server, k_player);

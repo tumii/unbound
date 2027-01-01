@@ -78,7 +78,9 @@ namespace unbound {
 ///     the request is forgotten, the line posted and one refusal counted.
 ///   A taken RespawnRequest (no tutorial, no spectator, not reserve_only) whose point is
 ///   spawnSpotLost is not served: the remembered request is forgotten, the line posted and one
-///   refusal counted; the ego's body and the state a duel promotion replays stay as they are.
+///   refusal counted; the ego's body and the state a duel promotion replays stay as they are. A
+///   promotion replays that state only while pickStillUsable (session/session_agent.hpp) holds for
+///   its point; else the ego picks on the spawn screen.
 ///   With the request forgotten, the next death counts a refusal with no line, like a death before
 ///   any request, and a round end is skipped.
 ///   Round-end respawn: right after the death respawn of the same tick, when
@@ -105,7 +107,9 @@ namespace unbound {
 ///   `/map` command this session's chat accepts: the map/world are
 ///   reloaded/rebuilt in place (GameServer::resetWorld) and every OTHER `map` argument above is
 ///   used only to build the FIRST world -- from then on this thread reads its own freshly
-///   loaded copy. Server commands run here too, against the in-process
+///   loaded copy. Every rebuild (LocalCommandOutcome::world_rebuilt) drops the events that name a
+///   zone from the match view (dropZoneEvents, session/session_feed.hpp).
+///   Server commands run here too, against the in-process
 ///   GameServer: the bot roster (seeded from `bots`/`bot_team`) is what every makeWorld/spawnBots
 ///   call places, `/restart` and `/mode` rebuild the bots-only world on the active map through
 ///   GameServer::resetWorld (`/mode` also applies rulesFor(kind) with the configured

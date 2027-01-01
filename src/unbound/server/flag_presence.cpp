@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/rules/zone_flag_mode.hpp"
 #include "unbound/kinematics/flag.hpp"
 
 namespace unbound {
@@ -60,7 +61,7 @@ FlagSeed flagSeedFor(ModeRules const& rules) {
     return rules.kind == ModeKind::k_roam ? FlagSeed::k_numbered : FlagSeed::k_none;
 }
 
-bool seedsZoneFlags(ModeRules const& rules) { return rules.kind == ModeKind::k_ctf; }
+bool seedsZoneFlags(ModeRules const& rules) { return modePlaysZoneFlags(rules.kind); }
 
 bool flagSeedChanges(GameMap const& map, ModeRules const& from, ModeRules const& to) {
     if (flagSeedFor(from) != flagSeedFor(to)) return true;

@@ -221,6 +221,35 @@ GameMap allStandsMap() {
     return map;
 }
 
+TEST(GameServerFlagPresenceTest, ResetWorldOnTheSameMapMakesACapturedZoneNeutralAgain) {
+    GameMap map = allStandsMap();
+    MapZone side;
+    side.kind = MapZoneKind::k_flag;
+    map.zones = {side};
+    for (MapObjective& stand : map.objectives) {
+        if (stand.team_id == 0) stand.zone_index = 0;
+    }
+    GameServer server(map, WorldState{}, 64);
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
+    rules.warmup_s = 600;
+    server.setModeRules(rules);
+    WorldState world;
+    world.agents = {makeAgent(-6000.0, 0.0, k_carrier)};  // on team 1's stand
+    world.agents[0].spawn.team_id = 1;
+    server.resetWorld(map, world);
+    ASSERT_TRUE(server.stageFlagCarry(0, k_carrier));
+    server.tick();
+    using Owners = std::vector<std::uint8_t>;
+    ASSERT_EQ(server.zoneOwners(), Owners{1}) << "test setup: the zone was not captured";
+
+    server.resetWorld(map, WorldState{});
+
+    EXPECT_EQ(server.zoneOwners(), Owners{0});
+    server.tick();
+    EXPECT_EQ(server.zoneOwners(), Owners{0});
+    EXPECT_EQ(server.matchStateData().zone_owners, Owners{0});
+}
+
 // A world whose flags are `flags` with the team-`team` flag carried by one agent on team 2.
 WorldState carriedTeamWorld(std::vector<FlagState> flags, std::uint8_t team) {
     WorldState w;

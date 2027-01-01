@@ -84,7 +84,10 @@ namespace unbound {
 ///   M-while-alive re-pick replays the LATEST pick, never a stale pre-re-pick one. Unlike
 ///   `GameHost::respawnLocal`'s `m_local_last_spawn_request` and a joiner's
 ///   `Joiner::last_spawn_request`, which a request for a lost spot (spawnSpotLost) clears, it
-///   keeps such a pick. The replayed request never asks for `hold_until_release`.
+///   keeps such a pick, and a promotion does not replay it while its spot is lost
+///   (pickStillUsable, session/session_agent.hpp, over the last k_match_state). The host then
+///   places its own default pick (GameHost, promotion). The replayed request never asks for
+///   `hold_until_release`.
 ///   A non-reserve k_spawn_request arms the spawn retry (session/spawn_retry.hpp), which re-sends
 ///   it while no k_welcome answered it; a death sends no k_spawn_request (the host answers it on
 ///   its own). A k_respawn_refused is decoded (its reason is not published), adds one to the
@@ -136,16 +139,19 @@ namespace unbound {
 ///   sent just before the new world's k_welcome) drops the predicting
 ///   client (a bodiless LocalPlayerView republished immediately), loads the map it names and waits
 ///   for the next k_welcome -- k_welcome may thus arrive more than once per connection (see
-///   net/messages.hpp). One that comes after its map's k_welcome names the loaded map and drops
-///   nothing; until it arrives SessionView::session still names the old map. If the
-///   k_session_info/ k_welcome pair is lost outright, this thread re-Hellos on the same 500ms
-///   cadence the initial handshake uses until one lands -- GameHost::onHello answers an
-///   already-admitted peer with a fresh Welcome for its KEPT agent id (never a new one), so
-///   recovery never re-joins from scratch. The first Hello of that wait goes out 500 ms after the
-///   new map is loaded, the next ones every 500 ms. Every Hello carries the nonce of its Hello
-///   episode (session/joiner_link.hpp: one episode at the handshake, one when an outage is
-///   declared, one at the first re-Hello of a map wait; the nonces seeded once per thread from
-///   std::random_device). The handshake builds the client only from a Welcome for which
+///   net/messages.hpp). One that comes after its map's k_welcome names the loaded map and keeps
+///   the predicting client; until it arrives SessionView::session still names the old map. While
+///   not delayed, one that names another map than the last k_session_info also empties the
+///   published match view's zone_owners (the authored owners, until the next k_match_state) and
+///   drops the events that name a zone from it (dropZoneEvents, session/session_feed.hpp); the
+///   other events stay. If the k_session_info/ k_welcome pair is lost outright, this thread
+///   re-Hellos on the same 500ms cadence the initial handshake uses until one lands --
+///   GameHost::onHello answers an already-admitted peer with a fresh Welcome for its KEPT agent id
+///   (never a new one), so recovery never re-joins from scratch. The first Hello of that wait goes
+///   out 500 ms after the new map is loaded, the next ones every 500 ms. Every Hello carries the
+///   nonce of its Hello episode (session/joiner_link.hpp: one episode at the handshake, one when an
+///   outage is declared, one at the first re-Hello of a map wait; the nonces seeded once per thread
+///   from std::random_device). The handshake builds the client only from a Welcome for which
 ///   welcomeRestartsStream holds. That Welcome ends the handshake: every datagram received in one
 ///   batch behind it goes, in order and ahead of newer ones, to the first main-loop iteration,
 ///   which handles it like any other. So a k_match_state, k_roster_batch, k_spectators or
