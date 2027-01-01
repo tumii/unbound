@@ -838,7 +838,42 @@ TEST_F(FrameAssemblyTest, SpawnZonesShowTheLiveOwnersWhenTheyFitTheMapElseTheAut
 
     m_screen.app_mode = AppMode::k_playing;
     begin();
-    EXPECT_TRUE(assemble().overlays.spawn_zone_effective_teams.empty());
+    EXPECT_EQ(assemble().overlays.spawn_zone_effective_teams, authored);
+}
+
+// A team-1 home zone and a spawn zone linked to a flag zone, whose owner is live.
+TEST_F(FrameAssemblyTest, EveryScreenHasTheLiveTeamOfEachSpawnZone) {
+    spawnScreenWithAZone();
+    MapZone flag;
+    flag.kind = MapZoneKind::k_flag;
+    m_map.zones = {flag};
+    SpawnZone linked;
+    linked.footprint.radius_mm = 1000.0;
+    linked.zone_index = 0;
+    m_map.spawn_zones.push_back(linked);
+    using Teams = std::vector<std::uint8_t>;
+    for (AppMode const mode :
+         {AppMode::k_connecting, AppMode::k_playing, AppMode::k_birds_eye_select_spawn}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        m_screen.app_mode = mode;
+        m_view->match.zone_owners = {};
+        begin();
+        EXPECT_EQ(assemble().overlays.spawn_zone_effective_teams, (Teams{1, k_zone_neutral}));
+        m_view->match.zone_owners = {2};
+        begin();
+        EXPECT_EQ(assemble().overlays.spawn_zone_effective_teams, (Teams{1, 2}));
+    }
+}
+
+TEST_F(FrameAssemblyTest, AMapWithoutSpawnZonesHasNoSpawnZoneTeamsOnAnyScreen) {
+    m_map.spawn_zones.clear();
+    for (AppMode const mode :
+         {AppMode::k_connecting, AppMode::k_playing, AppMode::k_birds_eye_select_spawn}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        m_screen.app_mode = mode;
+        begin();
+        EXPECT_TRUE(assemble().overlays.spawn_zone_effective_teams.empty());
+    }
 }
 
 TEST_F(FrameAssemblyTest, AHoveredTeamLightsItsZonesWhileTheTeamPanelIsActive) {

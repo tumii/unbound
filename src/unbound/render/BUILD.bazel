@@ -3875,6 +3875,7 @@ cc_test(
         ":structure_mesh",
         ":structure_outline",
         ":structure_renderer",
+        "//src/unbound/world:map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -4698,6 +4699,46 @@ cc_library(
         "//unbound/common:color",
         "//unbound/structure:layer_style",
         "//unbound/structure:structure_style",
+    ],
+)
+
+# With the baked side-base map, whose boxes follow their bases' owners.
+cc_test(
+    name = "team_outline_test",
+    srcs = ["team_outline_test.cc"],
+    data = ["//maps:ubdev_side_base"],
+    deps = [
+        ":team_outline",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
+        "//src/unbound/world:map_data",
+        "//unbound/common:color",
+        "//unbound/game:game_mode",
+        "//unbound/structure:layer_style",
+        "//unbound/structure:structure_primitive",
+        "//unbound/structure:structure_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# drawStyledStructureSlices through an SDL software renderer: the 2D side view's team outlines.
+cc_test(
+    name = "structure_slice_outline_test",
+    srcs = ["structure_slice_outline_test.cc"],
+    deps = [
+        ":backend_2d",
+        ":team_outline",
+        "//src/unbound/overview:overview_structures",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:map_data",
+        "//third_party/sdl3",
+        "//unbound/common:types",
+        "//unbound/structure:layer_style",
+        "//unbound/structure:structure_primitive",
+        "//unbound/structure:structure_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
