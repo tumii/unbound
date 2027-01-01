@@ -1545,6 +1545,7 @@ cc_library(
         ":session_tuning",
         "//src/unbound/shell:spawn_hold",
         "//src/unbound/rules:spawn_gate",
+        "//src/unbound/rules:spawn_select",
         ":local_death",
         ":local_respawn",
         ":mine_sound_edges",
