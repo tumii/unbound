@@ -39,7 +39,6 @@ namespace unbound::app {
 
 namespace {
 
-constexpr std::uint64_t k_model_agent_id = 1;
 constexpr int k_exit_bad_spec = 2;
 constexpr int k_exit_no_render = 3;
 constexpr std::int64_t k_ns_per_ms = 1'000'000;
@@ -84,12 +83,12 @@ Vec3Point<ExactLength> modelShotAimTarget(PlayerState const& agent, std::uint16_
 }
 
 /// \brief The tick-0 world of a model shot; see the header.
-WorldState buildModelShotWorld(ModelShotSpec const& spec) {
+WorldState buildModelShotWorld(ModelShotSpec const& spec, std::uint64_t agent_id) {
     GameMap const stage = viewerStageMap();
     double const surface_mm = spawnSurfaceHeight(stage, 0.0 * mm, 0.0 * mm).numerical_value_in(mm);
     PlayerState agent =
         makeSpawnStateOnSurface(0.0, 0.0, surface_mm, resolvedLoadout(spec), 0 * ns);
-    agent.spawn.agent_id = k_model_agent_id;
+    agent.spawn.agent_id = agent_id;
     agent.spawn.team_id = spec.team;
     agent.live.body.position.z = exactLengthFromMm(std::llround(surface_mm));
     agent.live.vitals.spawn_hold_remaining_ns = 0 * ns;
@@ -144,7 +143,7 @@ PlayerInputState modelShotHoldInput(PlayerState const& agent) {
     return input;
 }
 
-/// \brief The body-frame look-at camera, nullopt when the mapped points are under 1 mm apart.
+/// \brief The body-frame look-at camera where it is defined; see the header.
 std::optional<CameraPose> modelShotCameraIfDefined(ModelShotSpec const& spec,
                                                    PlayerState const& agent) {
     Vec3d const origin{static_cast<double>(toMillimeters(agent.live.body.position.x)),
@@ -161,6 +160,48 @@ std::optional<CameraPose> modelShotCameraIfDefined(ModelShotSpec const& spec,
 /// \brief The body-frame look-at camera; see the header.
 CameraPose modelShotCamera(ModelShotSpec const& spec, PlayerState const& agent) {
     return modelShotCameraIfDefined(spec, agent).value();
+}
+
+/// \brief The scene of one model picture; see the header.
+FrameScene modelShotScene(ModelShotSpec const& spec, WorldState const& world,
+                          WorldPresentation const& presentation, std::int64_t now_ns,
+                          CameraPose const& camera, ColorPalette const& palette) {
+    PlayerState const& agent = world.agents.front();
+    std::int64_t const snapshot_ns = toNanos(world.tick);
+
+    FrameSceneInput scene_input;
+    scene_input.now_ns = now_ns;
+    scene_input.snapshot_ns = snapshot_ns;
+    scene_input.slice = world.rules.slice;
+    scene_input.app_mode = AppMode::k_playing;
+    scene_input.view_mode = ViewMode::k_third;
+    scene_input.fly_active = false;
+    scene_input.camera_override = camera;
+    scene_input.look_heading_yaw = yawFromQuantum(agent.live.look.view_yaw);
+    scene_input.look_view_pitch = pitchFromQuantum(agent.live.look.view_pitch);
+    scene_input.ego_has_body = true;
+    scene_input.ego = agent;
+    if (agent.live.look.aim_target) {
+        scene_input.ego_aim_point =
+            Vec3d{static_cast<double>(toMillimeters(agent.live.look.aim_target->x)),
+                  static_cast<double>(toMillimeters(agent.live.look.aim_target->y)),
+                  static_cast<double>(toMillimeters(agent.live.look.aim_target->z))};
+    }
+    scene_input.ego_player = colorOf(spec.body_color);
+    scene_input.ego_effect = colorOf(spec.effect_color);
+    scene_input.ego_gender = spec.gender;
+    scene_input.flags = world.flags;
+    scene_input.presentation = presentation;
+    scene_input.agent_frac = 1.0;
+    scene_input.pose_frac =
+        static_cast<double>(now_ns - snapshot_ns) / static_cast<double>(k_physics_tick_ns);
+
+    FrameScene scene = buildFrameScene(scene_input, palette);
+    scene.suit_model =
+        render::suitModelFromToken(spec.suit_model).value_or(render::SuitModel::k_mesh);
+    scene.mesh_armor = spec.mesh_armor;
+    scene.death_debris = false;
+    return scene;
 }
 
 /// \brief Parses, steps, renders and writes one model shot; see the header.
@@ -205,37 +246,8 @@ int runModelShot(std::vector<std::string> const& args, std::ostream& err) {
 
     ColorPalette const palette =
         buildColorPalette(ColorSettings{}, ColorViewer{std::nullopt, k_spectator_team});
-    std::int64_t const now_ns = toNanos(world.tick);
-
-    FrameSceneInput scene_input;
-    scene_input.now_ns = now_ns;
-    scene_input.snapshot_ns = now_ns;
-    scene_input.slice = world.rules.slice;
-    scene_input.app_mode = AppMode::k_playing;
-    scene_input.view_mode = ViewMode::k_third;
-    scene_input.fly_active = false;
-    scene_input.camera_override = *camera;
-    scene_input.look_heading_yaw = yawFromQuantum(agent.live.look.view_yaw);
-    scene_input.look_view_pitch = pitchFromQuantum(agent.live.look.view_pitch);
-    scene_input.ego_has_body = true;
-    scene_input.ego = agent;
-    if (agent.live.look.aim_target) {
-        scene_input.ego_aim_point =
-            Vec3d{static_cast<double>(toMillimeters(agent.live.look.aim_target->x)),
-                  static_cast<double>(toMillimeters(agent.live.look.aim_target->y)),
-                  static_cast<double>(toMillimeters(agent.live.look.aim_target->z))};
-    }
-    scene_input.ego_player = colorOf(spec.body_color);
-    scene_input.ego_effect = colorOf(spec.effect_color);
-    scene_input.ego_gender = spec.gender;
-    scene_input.flags = world.flags;
-    scene_input.presentation = presentation;
-    scene_input.agent_frac = 1.0;
-
-    FrameScene scene = buildFrameScene(scene_input, palette);
-    scene.suit_model =
-        render::suitModelFromToken(spec.suit_model).value_or(render::SuitModel::k_mesh);
-    scene.mesh_armor = spec.mesh_armor;
+    FrameScene const scene =
+        modelShotScene(spec, world, presentation, toNanos(world.tick), *camera, palette);
 
     HudState hud;
     hud.show_debug_panel = false;

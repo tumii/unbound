@@ -1014,6 +1014,7 @@ cc_library(
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "//unbound/state:controls",
         "//unbound/state:flag",
         "//unbound/state:rules",
