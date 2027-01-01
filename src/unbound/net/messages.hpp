@@ -708,6 +708,7 @@ std::vector<std::byte> encodeChatLine(ChatLine const& line);
 ///   k_kill_value_midair. Layout: `u8 kind | varint round_index | varint subject_agent |
 ///   varint other_agent | u8 winner_team | u8 detail | zigzag varint value | varint
 ///   distance_mm | zigzag varint zone_index` (the distance as its 64-bit two's-complement value).
+///   `zone_index` is in [-1, 254]; the bake allows no more zones.
 std::vector<std::byte> encodeMatchEvent(MatchEventData const& event);
 /// \brief A client asking the server to kill its own body ("die and re-pick"):
 ///   payload-free, since who is asking is the transport's PeerId.

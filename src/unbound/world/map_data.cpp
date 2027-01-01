@@ -44,6 +44,8 @@ namespace {
 //     grid_width*grid_height cells, row-major (y outer, x inner), each:
 //       float height_m, float normal_x, float normal_y, float normal_z
 //     12x float  style: fill r/g/b/a, grid r/g/b/a, height-line r/g/b/a
+//     4x float   style fade_color r/g/b/a
+//     2x float   style fade_start_mm, fade_full_mm
 //     uint8      pair_bounded
 //   uint32    structure_count
 //   per structure:
