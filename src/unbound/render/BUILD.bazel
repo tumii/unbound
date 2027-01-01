@@ -3310,6 +3310,7 @@ cc_library(
         ":slice_ground",
         ":spawn_zone_mesh",
         ":suit_render",
+        ":team_outline",
         ":ui_scale",
         ":view_tuning",
         ":visuals",

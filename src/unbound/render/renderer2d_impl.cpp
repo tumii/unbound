@@ -315,6 +315,7 @@ class Renderer2d final : public Renderer {
                              mmD(snapshot.live.body.position.y),
                              render::boundsGridDrawDistanceMm(s.bounds_grid_distance_m));
             drawStyledStructureSlices(m_renderer, m_camera, m_map->structures, s.slice,
+                                      s.spawn_zone_effective_teams, palette,
                                       cameraSliceWindow(m_camera, m_width));
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
                                  tickFromNanos(s.pose_ns), s, palette);
