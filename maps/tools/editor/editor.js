@@ -1463,11 +1463,17 @@
       state.model.structureGridColor || Editor.model.DEFAULT_STRUCTURE_GRID_COLOR, function (v) {
         updateSelectedRecord(function (r) { r.grid_color = v; return r; });
       });
-    addColorField(
-      "outline_color", record.outline_color,
-      state.model.structureOutlineColor || Editor.model.DEFAULT_STRUCTURE_OUTLINE_COLOR, function (v) {
-        updateSelectedRecord(function (r) { r.outline_color = v; return r; });
-      });
+    var teamOutline = record.outline_color === Editor.model.TEAM_OUTLINE;
+    addCheckboxField("team outline", teamOutline, function (v) {
+      updateSelectedRecord(function (r) { r.outline_color = v ? Editor.model.TEAM_OUTLINE : null; return r; });
+    });
+    if (!teamOutline) {
+      addColorField(
+        "outline_color", record.outline_color,
+        state.model.structureOutlineColor || Editor.model.DEFAULT_STRUCTURE_OUTLINE_COLOR, function (v) {
+          updateSelectedRecord(function (r) { r.outline_color = v; return r; });
+        });
+    }
   }
 
   /** \brief The capsule shape fields of a capsule structure or capsule-form feature: radius_mm,

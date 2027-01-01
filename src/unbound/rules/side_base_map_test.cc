@@ -2,7 +2,7 @@
 
 // The baked maps/ubdev_side_base.map.ubd through the spawn rule the server and the picker share:
 // the side base's spawn zone follows the owner of its flag zone and is closed to both teams while
-// nobody owns it. Plus the relations the flag modes need from the map.
+// nobody owns it. Plus the relations the flag modes need from the map and the base of each box.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -14,7 +14,9 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
 namespace {
@@ -104,6 +106,36 @@ TEST(SideBaseMapTest, TeamsZeroOneAndTwoHaveOneStandEachAndOnlyTeamZerosIsLinked
         EXPECT_EQ(map.zones[static_cast<std::size_t>(zone)].kind, MapZoneKind::k_flag);
         EXPECT_EQ(map.spawn_zones.at(linkedSpawnZone()).zone_index, zone);
     }
+}
+
+// Smoke for "outline_color": "team" from the shipped manifest through the bake to the loaded map:
+// the southmost box is team 1's, the northmost team 2's and the eastmost the side base's.
+TEST(SideBaseMapTest, EveryBoxTakesTheOutlineOfItsOwnBase) {
+    GameMap const& map = sideBaseMap();
+    ASSERT_EQ(map.structures.size(), 3u);
+    auto const [south, north] =
+        std::ranges::minmax_element(map.structures, {}, &StructurePrimitive::center_y_mm);
+    auto const east =
+        std::ranges::max_element(map.structures, {}, &StructurePrimitive::center_x_mm);
+
+    auto const team_of = [&map](StructurePrimitive const& box,
+                                std::span<std::uint8_t const> owners) {
+        std::int32_t const zone = box.style.outline_spawn_zone;
+        EXPECT_GE(zone, 0);
+        EXPECT_LT(zone, static_cast<std::int32_t>(map.spawn_zones.size()));
+        if (zone < 0 || zone >= static_cast<std::int32_t>(map.spawn_zones.size())) {
+            return k_zone_closed;
+        }
+        return effectiveSpawnZoneTeam(map, owners, static_cast<std::size_t>(zone));
+    };
+    EXPECT_EQ(team_of(*south, {}), 1);
+    EXPECT_EQ(team_of(*north, {}), 2);
+    EXPECT_EQ(team_of(*east, {}), k_zone_neutral);
+
+    ASSERT_EQ(map.zones.size(), 1u);
+    std::uint8_t const owners[] = {2};
+    EXPECT_EQ(team_of(*south, owners), 1);
+    EXPECT_EQ(team_of(*east, owners), 2);
 }
 
 TEST(SideBaseMapTest, TheMapOffersTwoFlagAndNotOneFlag) {

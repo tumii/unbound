@@ -285,6 +285,21 @@ MirrorMode parseMirror(std::string const& text) {
     fail("manifest.mirror: unknown value \"" + text + "\" (expected none|n|e|s|w|ne|nw|se|sw)");
 }
 
+/// \brief A structure's "outline_color" into the placement: the string "team" sets `outline_team`,
+///   a colour sets `outline_color`; any other value fails `structure.outline_color: expected
+///   [r, g, b, a] in [0, 1] or "team"`.
+void parseStructureOutline(json const& value, StructurePlacement* placement) {
+    if (value == "team") {
+        placement->outline_team = true;
+        return;
+    }
+    try {
+        placement->outline_color = parseLayerRgba(value, "structure.outline_color");
+    } catch (std::runtime_error const&) {
+        fail("structure.outline_color: expected [r, g, b, a] in [0, 1] or \"team\"");
+    }
+}
+
 /// \brief An arc's "bowl_ends" (none|start|end|both) into the placement's two bowl flags; any
 ///   other value fails `structure.bowl_ends: unknown value "<v>" (expected none|start|end|both)`.
 void parseBowlEnds(std::string const& text, StructurePlacement* placement) {
@@ -891,9 +906,7 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
     if (s.contains("grid_color")) {
         placement->grid_color = parseLayerRgba(s.at("grid_color"), "structure.grid_color");
     }
-    if (s.contains("outline_color")) {
-        placement->outline_color = parseLayerRgba(s.at("outline_color"), "structure.outline_color");
-    }
+    if (s.contains("outline_color")) parseStructureOutline(s.at("outline_color"), placement);
 
     bool const has_top_inset = s.contains("top_inset_mm");
     bool const has_top_scale = s.contains("top_scale");
@@ -1210,6 +1223,11 @@ FeatureSource parseFeature(json const& j, std::size_t index) {
                 if (block.is_object() && block.contains(key)) {
                     fail(block_ctx + ": \"" + key + "\" is not supported in a feature block");
                 }
+            }
+            if (block.is_object() && block.contains("outline_color") &&
+                block.at("outline_color") == "team") {
+                fail(block_ctx +
+                     ": \"outline_color\": \"team\" is not supported in a feature block");
             }
             StructurePlacement placement;
             out.blocks.push_back(parseStructureIn(block, &placement, block_ctx));
@@ -1712,13 +1730,15 @@ bool capsuleShapeValid(StructurePrimitive const& s) {
 }
 
 // `s` with its style (spec.structure_style overlaid with the placement's colours) and its
-// ground_relative z (topSurfaceHeight of `map` at its centre) resolved.
+// ground_relative z (topSurfaceHeight of `map` at its centre) resolved. With outline_team the
+// style's outline_spawn_zone is 0, a mark that resolveOutlineSpawnZones replaces.
 StructurePrimitive resolvePlacement(GameMap const& map, ManifestSpec const& spec,
                                     StructurePrimitive s, StructurePlacement const& placement) {
     s.style = spec.structure_style;
     if (placement.fill_color) s.style.fill_color = *placement.fill_color;
     if (placement.grid_color) s.style.grid_color = *placement.grid_color;
     if (placement.outline_color) s.style.outline_color = *placement.outline_color;
+    if (placement.outline_team) s.style.outline_spawn_zone = 0;
     if (placement.ground_relative) {
         s.center_z_mm +=
             topSurfaceHeight(map, s.center_x_mm * mm, s.center_y_mm * mm).numerical_value_in(mm);
@@ -2477,6 +2497,34 @@ void validateSpawnZones(GameMap const& map) {
     }
 }
 
+// Replaces every marked structure's outline_spawn_zone (>= 0, resolvePlacement) by the index of the
+// spawn zone whose anchor is nearest in plan to the structure's own centre, the lowest on a tie.
+// Fails, naming the first authored structure with outline_team, when the map has no spawn zones.
+void resolveOutlineSpawnZones(GameMap* map, std::vector<StructurePlacement> const& placements) {
+    if (map->spawn_zones.empty()) {
+        for (std::size_t i = 0; i < placements.size(); ++i) {
+            if (!placements[i].outline_team) continue;
+            fail("bake: structure " + std::to_string(i) +
+                 " has outline_color \"team\", but the map declares no spawn zones");
+        }
+        return;
+    }
+    std::vector<RegionPoint> anchors;
+    anchors.reserve(map->spawn_zones.size());
+    for (SpawnZone const& z : map->spawn_zones) {
+        anchors.push_back(planShapeAnchorMm(z.footprint, map->region_points));
+    }
+    for (StructurePrimitive& s : map->structures) {
+        if (s.style.outline_spawn_zone == k_no_outline_spawn_zone) continue;
+        auto const nearest = std::ranges::min_element(anchors, {}, [&s](RegionPoint const& anchor) {
+            double const dx = anchor.x_mm - s.center_x_mm;
+            double const dy = anchor.y_mm - s.center_y_mm;
+            return dx * dx + dy * dy;
+        });
+        s.style.outline_spawn_zone = static_cast<std::int32_t>(nearest - anchors.begin());
+    }
+}
+
 // Signs: content as parseSign accepts it, a positive cap height, a non-negative draw distance and
 // a centre inside the map extent (x, y).
 void validateSigns(GameMap const& map) {
@@ -2877,7 +2925,11 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
     if (placement.carve_inset_mm != 0.0) j["carve_inset_mm"] = placement.carve_inset_mm;
     if (placement.fill_color) j["fill_color"] = layerRgbaToJson(*placement.fill_color);
     if (placement.grid_color) j["grid_color"] = layerRgbaToJson(*placement.grid_color);
-    if (placement.outline_color) j["outline_color"] = layerRgbaToJson(*placement.outline_color);
+    if (placement.outline_team) {
+        j["outline_color"] = "team";
+    } else if (placement.outline_color) {
+        j["outline_color"] = layerRgbaToJson(*placement.outline_color);
+    }
     if (!placement.cuts.empty()) {
         json cuts = json::array();
         for (BoxCut const& c : placement.cuts) {
@@ -2917,12 +2969,16 @@ json featureToJson(FeatureSource const& feature) {
 }
 
 // The colour placement exportMap writes for a baked structure: each component set where it
-// differs from the map's default structure style.
+// differs from the map's default structure style, except that a style naming a spawn zone sets
+// outline_team and no outline_color.
 StructurePlacement exportedPlacement(StructureStyle const& s, StructureStyle const& map_style) {
     StructurePlacement placement;
     if (!(s.fill_color == map_style.fill_color)) placement.fill_color = s.fill_color;
     if (!(s.grid_color == map_style.grid_color)) placement.grid_color = s.grid_color;
-    if (!(s.outline_color == map_style.outline_color)) placement.outline_color = s.outline_color;
+    placement.outline_team = s.outline_spawn_zone != k_no_outline_spawn_zone;
+    if (!placement.outline_team && !(s.outline_color == map_style.outline_color)) {
+        placement.outline_color = s.outline_color;
+    }
     return placement;
 }
 
@@ -3999,6 +4055,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     }
     validateZones(map);
     validateSpawnZones(map);
+    resolveOutlineSpawnZones(&map, spec.placements);
     map.signs = spec.signs;
     validateSigns(map);
     map.terrain_paints = spec.terrain_paints;
