@@ -109,8 +109,9 @@ namespace unbound {
 ///   stream epoch with k_unspawned_agent_id the next k_match_state sets the baseline anew, since a
 ///   restarted host counts from 0: the published `mode_changes` stays, or rises by one when the
 ///   mode differs from the mode of the last counted k_match_state, which is then a mode change like
-///   any other. So a `/mode` to the same mode during that wait goes unnoticed. An adopted k_welcome
-///   with an agent id keeps the baseline, and ends a renewal no k_match_state has made yet.
+///   any other. So a `/mode` to the same mode during that wait goes unnoticed. A k_welcome with
+///   an agent id asks for no renewal and ends none: one still due waits for the next counted
+///   k_match_state.
 ///   Map change: every k_welcome names the map of its world (decodeWelcomeMapName); an adopted one,
 ///   the handshake's included, loads that map when it is not the loaded one and builds the client
 ///   on it, whatever k_session_info came before. So while there is a client the loaded map is the

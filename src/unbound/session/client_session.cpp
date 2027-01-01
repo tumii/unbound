@@ -313,8 +313,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // again while changes of the host before it stay published.
     std::optional<std::int64_t> mode_changes_baseline;
     // Whether the next counted k_match_state renews the baseline: set by an adopted main-loop
-    // Welcome of another stream epoch without an agent id, cleared by that match state and by every
-    // adopted main-loop Welcome with an agent id.
+    // Welcome of another stream epoch without an agent id, cleared only by that match state. A
+    // Welcome with an agent id leaves it: a spawn does not tell this host's count.
     bool renew_mode_changes_baseline = false;
     // The mode of the last counted k_match_state; meaningful once the baseline is set.
     ModeKind counted_mode = ModeKind::k_roam;
@@ -1050,9 +1050,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         }
                         // Without an agent id a new stream may be a restarted host's, which counts
                         // its mode changes from 0.
-                        if (joiner_link.local_id != k_unspawned_agent_id) {
-                            renew_mode_changes_baseline = false;
-                        } else if (joiner_link.stream_epoch != held_epoch) {
+                        if (joiner_link.stream_epoch != held_epoch &&
+                            joiner_link.local_id == k_unspawned_agent_id) {
                             renew_mode_changes_baseline = true;
                         }
                         // A new stream without an agent id: the host holds no team for us, so the
