@@ -1022,6 +1022,33 @@ cc_library(
     ],
 )
 
+# The live model viewer's world: one suit on the viewer stage that steps on while its description
+# changes. No renderer, no clock.
+cc_library(
+    name = "model_run",
+    srcs = ["model_run.cpp"],
+    hdrs = ["model_run.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":model_shot",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/serve:model_shot_spec",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:viewer_stage",
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+    ],
+)
+
 # Offline replay capture's sound: the sound thread's mixing on a virtual clock, kept in memory and
 # written as a 16-bit PCM WAV file.
 cc_library(
