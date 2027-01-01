@@ -33,7 +33,8 @@ struct PendingThrow {
 };
 
 /// \brief True when, at every k_pass_sample_ms step after `throw_ms` up to `catch_ms` -
-///   k_pass_sample_ms, the first flag of team `team` in the world is k_flying.
+///   k_pass_sample_ms, the first flag of team `team` in the world that captures no zone is
+///   k_flying.
 // ISSUE 26-12-17-11 Raw flag pointer and dead weapon guard in playtest facts
 bool flewWholeWay(ReplayReader& reader, std::uint8_t team, std::int64_t throw_ms,
                   std::int64_t catch_ms) {
@@ -42,7 +43,7 @@ bool flewWholeWay(ReplayReader& reader, std::uint8_t team, std::int64_t throw_ms
         WorldState const world = reader.worldAt(atMs(t));
         FlagState const* flag = nullptr;
         for (auto const& f : world.flags) {
-            if (f.spawn.team_id == team) {
+            if (f.spawn.team_id == team && f.spawn.zone_index == k_flag_no_zone) {
                 flag = &f;
                 break;
             }
@@ -140,6 +141,7 @@ PlaytestFacts findPlaytestFacts(ReplayReader& reader) {
             continue;
         }
         std::uint8_t const team = d.winner_team;
+        bool const zone_flag = d.zone_index != k_flag_no_zone;
         switch (d.kind) {
             case MatchEventKind::k_kill:
                 if (d.other_agent == d.subject_agent) break;
@@ -152,6 +154,7 @@ PlaytestFacts findPlaytestFacts(ReplayReader& reader) {
                 if (d.detail == 0) {
                     out.grabs.push_back({ms, agentName(reader, m.time, d.subject_agent), d.value});
                 }
+                if (zone_flag) break;
                 auto const it = pending.find(team);
                 if (d.detail == 2 && it != pending.end() && it->second.thrower != d.subject_agent &&
                     flewWholeWay(reader, team, it->second.ms, ms)) {
@@ -163,6 +166,7 @@ PlaytestFacts findPlaytestFacts(ReplayReader& reader) {
                 break;
             }
             case MatchEventKind::k_flag_dropped:
+                if (zone_flag) break;
                 if (d.detail == 1) {
                     pending[team] = {ms, d.subject_agent};
                 } else {
@@ -171,7 +175,7 @@ PlaytestFacts findPlaytestFacts(ReplayReader& reader) {
                 break;
             case MatchEventKind::k_flag_returned:
             case MatchEventKind::k_flag_captured:
-                pending.erase(team);
+                if (!zone_flag) pending.erase(team);
                 break;
             default:
                 break;
