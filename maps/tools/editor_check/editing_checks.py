@@ -613,6 +613,36 @@ def check_kinds(session):
                   "bottom_radius_mm must be > 0" in editor.run_check(), editor.status())
 
 
+def check_team_outline(session):
+    """The "team outline" checkbox: a marked box of ubdev_side_base unticked and brought back by
+    undo, and a box drawn on ubdev_testbed ticked."""
+    editor = fresh(session, "ubdev_side_base")
+    editor.select("structure", 0)
+    session.check("a marked box has its team outline ticked and no outline_color field",
+                  editor.field("team outline") is True and editor.field("outline_color") is None,
+                  editor.labels())
+    editor.set_field("team outline", False)
+    session.check("unticked, the outline_color field shows",
+                  editor.field("outline_color") is not None, editor.labels())
+    manifest, _ = editor.save()
+    session.check("unticked, no outline_color is saved",
+                  "outline_color" not in manifest["structures"][0], manifest["structures"][0])
+    editor.key("Control+z")
+    manifest, _ = editor.save()
+    editor.select("structure", 0)
+    session.check("undo brings \"team\" and the tick back",
+                  manifest["structures"][0].get("outline_color") == "team"
+                  and editor.field("team outline") is True, manifest["structures"][0])
+
+    editor = fresh(session, "ubdev_testbed")
+    draw_box(editor)
+    editor.set_field("team outline", True)
+    manifest, _ = editor.save()
+    session.check("a ticked box saves outline_color \"team\"",
+                  manifest["structures"][-1].get("outline_color") == "team",
+                  manifest["structures"][-1])
+
+
 def check_carving(session):
     """Top insets, cuts and the carve fields on ubdev_carve_slope."""
     editor = fresh(session, "ubdev_carve_slope")
@@ -915,6 +945,7 @@ def run(session):
     check_regions(session)
     check_map_fields(session)
     check_kinds(session)
+    check_team_outline(session)
     check_carving(session)
     check_pipes(session)
     check_tilt(session)
