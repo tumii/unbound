@@ -6,6 +6,8 @@
 #include <cassert>
 #include <cmath>
 
+#include "unbound/common/file_kinds.hpp"
+
 namespace unbound {
 
 std::string versionMismatchText(GameVersion server) {
@@ -13,10 +15,15 @@ std::string versionMismatchText(GameVersion server) {
            formatGameVersion(k_game_version);
 }
 
+std::string mapMissingText(std::string_view map_name) {
+    return "cannot load the server's map \"" + std::string(mapStemOfPath(map_name)) + "\"";
+}
+
 std::string connectBoxTitle(ConnectProgress const& progress, std::string const& host,
                             std::uint16_t port) {
     std::string const address = host + ":" + std::to_string(port);
     if (progress.refusal == ConnectRefusal::k_none) return "Connecting to " + address + " ...";
+    if (progress.refusal == ConnectRefusal::k_map_missing) return "left " + address;
     return address + (progress.connected ? " ended the session" : " refused the join");
 }
 
@@ -27,6 +34,8 @@ std::vector<std::string> connectHintLines(ConnectProgress const& progress, std::
             reason = "you were kicked";
         } else if (progress.refusal == ConnectRefusal::k_version_mismatch) {
             reason = versionMismatchText(progress.server_version);
+        } else if (progress.refusal == ConnectRefusal::k_map_missing) {
+            reason = mapMissingText(progress.missing_map);
         }
         return {reason, "close the window to quit"};
     }
