@@ -30,6 +30,6 @@ Runs: coder_low 35 + 12 calls, 35 + 7 min; tester 31 + 4, 6 + 2 min; reviewer_lo
 ### Rejoin keeps team
 
 After a host restart, a changed address or a long outage the client repeats its last team, role or spectate choice by itself. Two older defects are fixed with it (D4, D5), and a join no longer hangs when the map changes during the handshake (26-12-22-25, test fails without the fix). One fix round.
-MERGED c3aeea3b9; gates: pending. No smoke coverage (D2).
+MERGED c3aeea3b9; unit stage green (1219 tests pass), the other three gates green. No smoke coverage (D2).
 Checklist: STATUS unchanged (its summary holds); status/network.md touched (rejoin bullet); issues touched (26-12-31-01 and 26-12-22-25 closed, 27-01-01-02 and -03 filed); PLAYTEST touched (P-NET-07 extended, 875 open, 0 added, 0 retired); KEYS unchanged; MAP touched (`team_memory`); plan, worktree and branch removed.
 Runs: coder 30 + 11 calls, 34 + 8 min; tester 67 + 23, 30 + 11 min; reviewer 24 + 14, 3 + 1 min; 17 files.
