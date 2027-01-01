@@ -75,9 +75,9 @@ What the code already does, so no piece rebuilds it:
 
 ## Pieces
 
-1. **Map format and test map**: `PLAN-capture-zones-1-map.md`, `Pair: normal`, no dependency. State: ready.
+1. **Map format and test map**, `Pair: normal`, no dependency. State: merged (db1bd9b4a), plan deleted.
    Zone kind `flag`, a flag stand's zone link, the neutral value of `effectiveSpawnZoneTeam`, bake checks, editor, `ubdev_side_base`.
-2. **The flag, in the sim and on the wire**: `PLAN-capture-zones-2-flag.md`, `Pair: normal`, needs 1. State: ready.
+2. **The flag, in the sim and on the wire**: `PLAN-capture-zones-2-flag.md`, `Pair: normal`, needs 1. State: in flight.
    `FlagSpawn::zone_index` (which zone a flag captures), `FlagLive::owner_team`, `FlagEvent::zone_index`; `isZoneFlag` and `flagTeam` ("whose flag is this"); the touch rules; snapshot version and kernel hashes; the owned stand's detection. Touches no renderer.
 2b. **Match rules**: `PLAN-capture-zones-2b-rules.md`, `Pair: normal`, needs 2. State: ready.
    CTF seeds the zone flags; `zone_owners` follows their owners and is neutral on the go-live tick; zone flags count for no score, stat or overtime.
@@ -93,22 +93,29 @@ What the code already does, so no piece rebuilds it:
 ## Branch state (orchestrator)
 
 - Forked from `main` at 7a2dc00e8; `main` last merged in: never.
-- On the branch so far: `.smoke-deferred`, this runway and the plans of pieces 1, 2 and 2b; no code.
+- On the branch so far: `.smoke-deferred`, this runway, piece 1. Unit stage 1218 of 1218. Smoke has not run on any of it.
 - Open issue files the branch filed: none.
 - Overlap with `feature/visual-fidelity-opus-5-6` (its session, 2026-12-31), for pieces 2 and 4: that branch has rebuilt the flag drawing and none of it is on `main`: new `flag_form.*` and `flag_cloth.*`, `flag_mesh.*` mostly rewritten, uploads in `suit_mesh_upload.*`, drawing in `renderer3d_impl.cpp`. Keep the owner-colour rule in one small function outside `flag_mesh.*`, so it can be put onto the new meshes. Open there now, best left alone: `entity_effects.*`, `entity_renderer.*`, `primitives.*`, `renderer.*`, `renderer3d_impl.cpp`, `ski_dish.*`. The orchestrator writes to that session before a piece that changes the flag's state or colour in the renderers starts.
 
 ## In flight (orchestrator)
 
-Piece 1, coder running in a worktree of its own (`git worktree list`), branched from this commit.
+Piece 2, coder running in a worktree of its own (`git worktree list`), branched from this commit.
 
 ## Resume here (orchestrator)
 
-Order: piece 1, then 2, then 2b, one at a time. After each merge tell the planner (`planner-12-31`), which writes pieces 3 and 4. The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
-`main` is not merged in yet: the merge touches `.claude/skills`, which the sandbox protects, so the developer runs `git -C .claude/worktrees/capture-zones merge main`. Until then the branch's agent files still name the older smoke rule, so briefs state the test rule themselves: `bazel test --config=quiet //...` (cached), no smoke. Piece 1 touches no file that `main` changed since the fork.
+Order: piece 2, then 2b, one at a time. After each merge tell the planner (`planner-12-31`), which writes pieces 3 and 4. The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
+`main` is not merged in yet: the merge touches `.claude/skills`, which the sandbox protects, so the developer runs `git -C .claude/worktrees/capture-zones merge main`. Until then the branch's agent files still name the older smoke rule, so briefs state the test rule themselves: `bazel test --config=quiet //...` (cached), no smoke. Piece 2 overlaps `main` in `unbound/state/BUILD.bazel` only.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
-None.
+From piece 1:
+- `map_compile_lib.cpp`, both `"zone"` parsers (spawn zone, objective): a value above the int32 range wraps without an error (4294967296 becomes zone 0). Fail before the cast, with one documented message.
+- A spawn zone with `"mirror": true` linked to a flag zone opens both halves of the map for one base, since zones and stands are never mirrored. Decide: reject it in the bake, or leave it (documented in `map_compile_lib.hpp`; no shipped map does it).
+- `map_flag_modes.hpp` lines 10-14: `one_flag` needs a team-0 stand that links no zone.
+- Tests: the whole message for a non-integer objective `zone`; a mirrored copy keeps its zone link and bake messages count in the baked list.
+- The uneven comment above `validateSpawnZones` in `map_compile_lib.cpp`.
+
+For piece 4: `spawnZoneShown` hides a neutral zone from viewers on a numbered team; only spectators and team-0 viewers see it in MERC grey.
 
 ## Held playtest steps (orchestrator)
 
