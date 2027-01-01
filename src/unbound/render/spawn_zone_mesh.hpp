@@ -99,14 +99,16 @@ struct SpawnZoneFill {
 
 /// \brief Whether the spawn screen draws a zone currently serving `zone_team` (teamOfFill's
 ///   result) for a viewer whose zones light for `viewer_team` (FrameScene::spawn_zone_team):
-///   true when `viewer_team == k_spectator_team`, else exactly zoneTeamServes(zone_team,
-///   viewer_team). Shared by both backends' zone drawing; a rejected zone draws neither fill nor
-///   outline. Pure, constexpr.
+///   true when `viewer_team == k_spectator_team` or `zone_team == k_zone_neutral`, else exactly
+///   zoneTeamServes(zone_team, viewer_team). Shared by both backends' zone drawing; a rejected
+///   zone draws neither fill nor outline. Pure, constexpr.
 /// \detail So: a spectator sees every zone, closed ones included; viewer 0 (teamless mode, or no
 ///   team picked yet) sees every open zone; a viewer on team t >= 1 sees open zones of team t and
-///   of team 0 and nothing else.
+///   of team 0, and every unowned flag zone, which he may not use (zoneTeamServes) and which
+///   therefore draws in the weak tint.
 [[nodiscard]] constexpr bool spawnZoneShown(std::uint8_t zone_team, std::uint8_t viewer_team) {
-    return viewer_team == k_spectator_team || zoneTeamServes(zone_team, viewer_team);
+    return viewer_team == k_spectator_team || zone_team == k_zone_neutral ||
+           zoneTeamServes(zone_team, viewer_team);
 }
 
 }  // namespace unbound::render3d

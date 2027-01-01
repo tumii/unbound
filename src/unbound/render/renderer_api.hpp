@@ -556,9 +556,10 @@ struct FrameScene {
     bool show_spawn_zones = false;
     std::uint8_t spawn_zone_team = 0;
     // A mode's live per-zone ownership, resolved to the team each `map.spawn_zones` entry
-    // currently serves (effectiveSpawnZoneTeam), one entry per spawn zone, empty = every fill
-    // dims by its own authored SpawnZoneFill::team_id (every non-slice-wars mode). Read only
-    // through render3d::teamOfFill at the two dimming sites, never SpawnZoneFill::team_id alone.
+    // currently serves (effectiveSpawnZoneTeam), one entry per spawn zone. Empty = every fill
+    // dims by its own SpawnZoneFill::team_id: the authored owners, which hold before the first
+    // announcement, so a flag zone reads as neutral. Read only through render3d::teamOfFill at
+    // the two dimming sites, never SpawnZoneFill::team_id alone.
     std::vector<std::uint8_t> spawn_zone_effective_teams;
     // Draw the picking team's own zones dimmed like every other zone at both dimming sites (the off
     // phase of the refused-exit blink); nothing else changes.

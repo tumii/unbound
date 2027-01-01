@@ -469,15 +469,14 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
 ///   (render/spawn_zone_mesh.hpp -- one tessellation for both paths), built once per map by the
 ///   caller; only its plan-view x/y is read here, mapped through `view` (north-up). Each fill's
 ///   dimming colour is `render3d::teamOfFill(fill.team_id, effective_teams, fill.zone_index)` --
-///   `effective_teams` empty (every non-slice-wars mode, or before the first k_match_state) keeps
-///   the fill's own authored `team_id`; non-empty (a mode with live per-zone ownership) overrides
-///   it per zone, so a closed slice's zones dim for every viewer regardless of their authored
-///   team. `own_dimmed` (FrameScene::spawn_zone_own_dimmed) draws the zones `viewer_team` may use
-///   dimmed like the rest. Call after
-///   drawBirdsEyeView's terrain, before the screen-space markers: this view has no depth buffer, so
-///   draw ORDER is what makes the zones an always-on-top overlay (the 3D path's own pipeline turns
-///   depth off for the same reason). Picker screen only, like that pass.
-///   The renderer's draw blend mode on return equals the one on entry.
+///   `effective_teams` empty keeps the fill's own `team_id` (the authored owners, which hold
+///   before the first k_match_state, so a flag zone reads as neutral); non-empty (live per-zone
+///   ownership) overrides it per zone, so a closed slice's zones dim for every viewer regardless
+///   of their authored team. `own_dimmed` (FrameScene::spawn_zone_own_dimmed) draws the zones
+///   `viewer_team` may use dimmed like the rest. Call after drawBirdsEyeView's terrain, before the
+///   screen-space markers: this view has no depth buffer, so draw ORDER is what makes the zones an
+///   always-on-top overlay (the 3D path's own pipeline turns depth off for the same reason). Picker
+///   screen only, like that pass. The renderer's draw blend mode on return equals the one on entry.
 void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
                             std::vector<render3d::SpawnZoneFill> const& fills,
                             ColorPalette const& palette, std::uint8_t viewer_team,

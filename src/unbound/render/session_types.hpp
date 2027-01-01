@@ -121,7 +121,7 @@ struct MatchViewState {
     // entries are the current duelists, the rest are waiting spectators.
     std::vector<std::uint64_t> queue;
     // GameServer::zoneOwners() (see MatchStateData::zone_owners): empty before the first
-    // announcement (read as "authored owners", correct for every non-slice-wars mode).
+    // announcement (read as "authored owners", so a flag zone reads as neutral).
     std::vector<std::uint8_t> zone_owners;
     // as announced (MatchStateData::shootout_lines): per team id the shootout line players are
     // shown, front first; empty outside shootout and before the first announcement.
