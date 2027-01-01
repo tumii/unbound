@@ -183,10 +183,11 @@ struct HudStateInput {
 /// \brief What only the shell (main.cpp, tools/scene_viewer) knows this frame: widgets and modal
 ///   state the published `SessionView` has no business carrying.
 /// \detail `match`/`announcements`/`event_log` are built by the caller from the very same view
-///   (`view.match`'s events, joined against `view.roster`/`view.others` and the shell's own
-///   `bot_suit_memory`/`now_ns` through `ui::announcementsFrom`/`ui::eventLogFrom`, and
-///   `view.match` itself through the shell's own banner/colour derivation) -- neither is a plain
-///   view field, so both stay shell-supplied rather than computed inside `hudStateInputFrom`.
+///   (`view.match`'s events, joined against `view.roster`/`view.others`/`view.stats`, the loaded
+///   map's zones and the shell's own `bot_suit_memory`/`now_ns` through
+///   `ui::announcementsFrom`/`ui::eventLogFrom`, and `view.match` itself through the shell's own
+///   banner/colour derivation) -- neither is a plain view field, so both stay shell-supplied rather
+///   than computed inside `hudStateInputFrom`.
 struct ShellHudInputs {
     AppMode app_mode = AppMode::k_playing;
     suit::SuitType pending_suit_type = suit::SuitType::k_light;

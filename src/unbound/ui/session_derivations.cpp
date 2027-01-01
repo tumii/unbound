@@ -43,7 +43,7 @@ std::string nameFor(std::uint64_t agent_id, std::vector<AgentIdentity> const& ro
     return "agent " + std::to_string(agent_id);
 }
 
-std::uint8_t teamOfAgent(std::uint64_t agent_id, std::vector<PlayerScore> const& stats,
+std::uint8_t teamOfAgent(std::uint64_t agent_id, std::span<PlayerScore const> stats,
                          std::uint8_t fallback) {
     for (PlayerScore const& s : stats) {
         if (s.agent_id == agent_id) return s.team_id;
@@ -212,12 +212,19 @@ std::vector<ChatOverlayLine> chatOverlayLinesFrom(
     return lines;
 }
 
+std::string_view eventZoneName(MatchEventData const& event, std::span<MapZone const> zones) {
+    if (event.zone_index < 0) return {};
+    std::size_t const index = static_cast<std::size_t>(event.zone_index);
+    return index < zones.size() ? std::string_view(zones[index].name) : std::string_view();
+}
+
 std::vector<HudAnnouncement> eventLogFrom(
     std::vector<MatchEventTag> const& events, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
     std::vector<PlayerScore> const& stats, std::uint64_t viewer_agent, std::uint8_t viewer_team,
-    render::SpeedUnit speed_unit, std::int64_t now_ns, ColorPalette const& palette) {
+    render::SpeedUnit speed_unit, std::int64_t now_ns, ColorPalette const& palette,
+    std::span<MapZone const> zones) {
     std::vector<HudAnnouncement> out;
     auto const is_bot_join = [&roster](MatchEventTag const& tag) {
         return tag.event.kind == MatchEventKind::k_team_joined &&
@@ -258,9 +265,12 @@ std::vector<HudAnnouncement> eventLogFrom(
             nameFor(tag.event.subject_agent, roster, others, bot_suit_memory);
         std::string const other_name =
             nameFor(tag.event.other_agent, roster, others, bot_suit_memory);
-        EventActors const actors{subject_name, other_name,
+        EventActors const actors{subject_name,
+                                 other_name,
                                  teamOfAgent(tag.event.subject_agent, stats, 0),
-                                 teamOfAgent(tag.event.other_agent, stats, 0), flag_team_name};
+                                 teamOfAgent(tag.event.other_agent, stats, 0),
+                                 flag_team_name,
+                                 eventZoneName(tag.event, zones)};
         std::optional<EventLogLine> const log_line =
             eventLogLineFor(tag.event, viewer_agent, viewer_team, actors, speed_unit);
         if (!log_line) continue;
@@ -279,7 +289,8 @@ std::vector<HudAnnouncement> announcementsFrom(
     std::vector<MatchEventTag> const& events, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
-    std::uint8_t viewer_team, std::int64_t now_ns, ColorPalette const& palette) {
+    std::uint8_t viewer_team, std::int64_t now_ns, ColorPalette const& palette,
+    std::span<PlayerScore const> stats, std::span<MapZone const> zones) {
     std::vector<HudAnnouncement> out;
     for (MatchEventTag const& tag : events) {
         double const age_s = static_cast<double>(now_ns - tag.received_at_ns) / 1e9;
@@ -287,8 +298,9 @@ std::vector<HudAnnouncement> announcementsFrom(
         if (alpha <= 0.0) continue;
         std::string const subject_name =
             nameFor(tag.event.subject_agent, roster, others, bot_suit_memory);
-        std::optional<FlagAnnouncement> const line =
-            flagAnnouncementFor(tag.event, viewer_team, subject_name);
+        std::optional<FlagAnnouncement> const line = flagAnnouncementFor(
+            tag.event, viewer_team, subject_name, teamOfAgent(tag.event.subject_agent, stats, 0),
+            eventZoneName(tag.event, zones));
         if (!line) continue;
         out.push_back(
             HudAnnouncement{toHudSegments(line->segments, roster, others, {}, palette, false),

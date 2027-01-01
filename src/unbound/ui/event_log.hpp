@@ -141,9 +141,9 @@ inline constexpr std::size_t k_event_log_max_visible = 8;
 namespace detail {
 
 // Own/enemy/neutral tone for the four flag kinds (taken/returned/captured/dropped) of a flag that
-// captures no zone, viewed from `viewer_team`. A drop reads exactly like a
-// return (own team's flag coming loose is good news, an enemy's own drop is bad for THEM) --
-// k_flag_dropped joins k_flag_returned's own_is_bad = false column.
+// captures no zone, viewed from `viewer_team`. A drop reads exactly like a return (own team's flag
+// coming loose is good news, an enemy's own drop is bad for THEM) -- k_flag_dropped joins
+// k_flag_returned's own_is_bad = false column.
 [[nodiscard]] constexpr AnnouncementTone flagTone(MatchEventKind kind, std::uint8_t viewer_team,
                                                   std::uint8_t flag_team) {
     bool const numbered = isNumberedTeam(viewer_team);
