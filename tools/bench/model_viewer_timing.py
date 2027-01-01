@@ -20,7 +20,7 @@ body before the verdicts of orbit and change, and the medians of the viewer's ow
 times. The same goes to timing.json in --out (a temporary directory without it, its path printed),
 beside the viewer's logs.
 Exit codes: 0 every limit held, 1 a limit missed, 2 usage, 3 refused (busy machine, no /dev/dri,
-wrong GPU), 4 the build or the viewer failed.
+wrong GPU), 4 the build, the viewer or the script failed, 130 interrupted with Ctrl-C.
 """
 
 import argparse
@@ -67,6 +67,7 @@ REQUEST_TIMEOUT_S = 30
 STOP_TIMEOUT_S = 10
 
 EXIT_HELD, EXIT_MISSED, EXIT_USAGE, EXIT_REFUSED, EXIT_FAILED = range(5)
+EXIT_INTERRUPTED = 130
 
 
 class Stop(Exception):
@@ -123,10 +124,16 @@ def change_requests():
 
 
 def verdict(name, value):
-    """The result line of measure `name` (a key of LIMITS) and whether its limit held."""
+    """The result line of measure `name` (a key of LIMITS) and whether its limit held.
+
+    The unrounded value is judged. It is printed with two decimals, and a missed limit with as many
+    more as it takes for the printed value to lie above the limit."""
     limit, unit = LIMITS[name]
     held = value <= limit
-    return f"{name} {value:.2f} {unit} limit {limit:g} {'PASS' if held else 'FAIL'}", held
+    decimals = 2
+    while not held and float(f"{value:.{decimals}f}") <= limit:
+        decimals += 1
+    return f"{name} {value:.{decimals}f} {unit} limit {limit:g} {'PASS' if held else 'FAIL'}", held
 
 
 def exit_code(values):
@@ -237,6 +244,11 @@ class Viewer:
         except (OSError, ValueError) as error:
             raise Stop(f"cannot read the viewer's memory ({error})", EXIT_FAILED) from error
 
+    def end(self):
+        """`stop`, with a Stop of EXIT_FAILED when the process had to be killed."""
+        if not self.stop():
+            raise Stop(f"the viewer did not end within {STOP_TIMEOUT_S} s of SIGTERM", EXIT_FAILED)
+
     def stop(self):
         """Ends the process with SIGTERM; False when it had to be killed. True without a process."""
         if self.connection is not None:
@@ -280,8 +292,8 @@ def measure_boot(gpu, work, out):
         except BaseException:
             viewer.stop()
             raise
-        if index < BOOTS and not viewer.stop():
-            raise Stop(f"the viewer did not end within {STOP_TIMEOUT_S} s of SIGTERM", EXIT_FAILED)
+        if index < BOOTS:
+            viewer.end()
     return viewer, device, boots
 
 
@@ -348,8 +360,10 @@ def run(args):
         viewer, device, boots = measure_boot(args.gpu, work, out)
         try:
             result = measure_frames(viewer)
-        finally:
+        except BaseException:
             viewer.stop()
+            raise
+        viewer.end()
     result["values"]["boot"] = statistics.median(boots)
     result.update(gpu=device, boot=boots, limits=LIMITS)
     status = exit_code(result["values"])
@@ -374,6 +388,12 @@ def main(argv=None):
     except Stop as stop:
         print(f"model_viewer_timing: {stop}", file=sys.stderr)
         return stop.code
+    except KeyboardInterrupt:
+        print("model_viewer_timing: interrupted", file=sys.stderr)
+        return EXIT_INTERRUPTED
+    except Exception as error:
+        print(f"model_viewer_timing: {error!r}", file=sys.stderr)
+        return EXIT_FAILED
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
-load("@rules_python//python:defs.bzl", "py_binary", "py_test")
+load("@rules_python//python:defs.bzl", "py_test")
 
 # The headless, deterministic bench: scene scripts or recorded replays through the sim and the
 # client's per-tick CPU work, timed with //unbound/profile. Testonly (it reuses the scene viewer's
@@ -175,19 +175,8 @@ py_test(
     main = "perf_gate_test.py",
 )
 
-# The live model viewer's timing gate. It needs a GPU and a quiet machine, so it is run by hand from
-# the repo root, never as a test.
-py_binary(
-    name = "model_viewer_timing",
-    srcs = [
-        "model_viewer_timing.py",
-        "perf_gate.py",
-    ],
-    legacy_create_init = False,
-)
-
-# The timing gate's pure functions, its usage errors and its refusals before any build; no viewer
-# starts.
+# The live model viewer's timing gate (run by hand, it needs a GPU): its pure functions, its usage
+# errors and its refusals before any build; no viewer starts.
 py_test(
     name = "model_viewer_timing_test",
     srcs = [
