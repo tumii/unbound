@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -684,6 +685,143 @@ TEST(SpawnPickRefusalTest, InsideBoundsButOutsideEveryZoneReadsAsOutsideZone) {
     EXPECT_EQ(spawnPickRefusal(map, 1, {}, 0.0, 0.0, {}, k_separation_mm),
               SpawnPickRefusal::k_outside_zone);
     EXPECT_FALSE(spawnPickAllowed(map, 1, {}, 0.0, 0.0, {}, k_separation_mm));
+}
+
+// --- spawnSpotLost ------------------------------------------------------------
+
+// twoTeamZoneMap plus one MapZone of `kind` at (0, 6000) mm, unowned, whose linked team-0 spawn
+// zone (zone index 0, spawn zone index 2) is a circle about the same point.
+GameMap twoTeamZoneMapPlusZoneOfKind(MapZoneKind kind) {
+    GameMap map = twoTeamZoneMapPlusLinkedZone();
+    map.zones[0].kind = kind;
+    map.zones[0].owner_team = 0;
+    return map;
+}
+
+constexpr double k_linked_y_mm = 6000.0;
+
+TEST(SpawnSpotLostTest, AnUnownedFlagZoneIsLostForBothTeamsAndNotForMerc) {
+    GameMap const map = twoTeamZoneMapPlusZoneOfKind(MapZoneKind::k_flag);
+    std::uint8_t const unowned[] = {0};
+    for (bool const live : {true, false}) {
+        SCOPED_TRACE(live ? "live owners" : "authored owners");
+        std::span<std::uint8_t const> const owners =
+            live ? std::span<std::uint8_t const>(unowned) : std::span<std::uint8_t const>();
+        EXPECT_TRUE(spawnSpotLost(map, 1, owners, 0.0, k_linked_y_mm));
+        EXPECT_TRUE(spawnSpotLost(map, 2, owners, 0.0, k_linked_y_mm));
+        EXPECT_FALSE(spawnSpotLost(map, k_merc_team, owners, 0.0, k_linked_y_mm));
+    }
+}
+
+TEST(SpawnSpotLostTest, AnOwnedFlagZoneIsLostForTheOtherTeamOnly) {
+    GameMap const map = twoTeamZoneMapPlusZoneOfKind(MapZoneKind::k_flag);
+    for (std::uint8_t const owner : {std::uint8_t{1}, std::uint8_t{2}}) {
+        SCOPED_TRACE(int{owner});
+        std::uint8_t const owners[] = {owner};
+        std::uint8_t const other = owner == 1 ? 2 : 1;
+        EXPECT_FALSE(spawnSpotLost(map, owner, owners, 0.0, k_linked_y_mm));
+        EXPECT_TRUE(spawnSpotLost(map, other, owners, 0.0, k_linked_y_mm));
+        EXPECT_FALSE(spawnSpotLost(map, k_merc_team, owners, 0.0, k_linked_y_mm));
+    }
+}
+
+TEST(SpawnSpotLostTest, AClosedFlagZoneIsLostForEveryTeamAndMerc) {
+    GameMap const map = twoTeamZoneMapPlusZoneOfKind(MapZoneKind::k_flag);
+    std::uint8_t const closed[] = {k_zone_closed};
+    for (std::uint8_t const team : {k_merc_team, std::uint8_t{1}, std::uint8_t{2}}) {
+        EXPECT_TRUE(spawnSpotLost(map, team, closed, 0.0, k_linked_y_mm)) << int{team};
+    }
+}
+
+TEST(SpawnSpotLostTest, ASpectatorNeverLosesASpot) {
+    GameMap const map = twoTeamZoneMapPlusZoneOfKind(MapZoneKind::k_flag);
+    for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{1}, k_zone_closed}) {
+        std::uint8_t const owners[] = {owner};
+        EXPECT_FALSE(spawnSpotLost(map, k_spectator_team, owners, 0.0, k_linked_y_mm))
+            << int{owner};
+    }
+}
+
+TEST(SpawnSpotLostTest, APointInNoFlagZoneIsNeverLost) {
+    GameMap const map = twoTeamZoneMapPlusZoneOfKind(MapZoneKind::k_flag);
+    std::uint8_t const closed[] = {k_zone_closed};
+    for (std::uint8_t const team : {k_merc_team, std::uint8_t{1}, std::uint8_t{2}}) {
+        SCOPED_TRACE(int{team});
+        EXPECT_FALSE(spawnSpotLost(map, team, closed, -6000.0, 0.0)) << "team 1's own zone";
+        EXPECT_FALSE(spawnSpotLost(map, team, closed, 6000.0, 0.0)) << "team 2's own zone";
+        EXPECT_FALSE(spawnSpotLost(map, team, closed, 0.0, 0.0)) << "no zone";
+    }
+}
+
+TEST(SpawnSpotLostTest, AMapWithoutAFlagZoneHasNoLostSpot) {
+    for (GameMap const& map : {flatSlabWithShaft(), twoTeamZoneMap()}) {
+        EXPECT_FALSE(spawnSpotLost(map, 1, {}, 6000.0, 0.0));
+        EXPECT_FALSE(spawnSpotLost(map, 2, {}, -6000.0, 0.0));
+    }
+}
+
+TEST(SpawnSpotLostTest, ACaptureZoneIsNeverLostWhoeverOwnsIt) {
+    GameMap const map = twoTeamZoneMapPlusZoneOfKind(MapZoneKind::k_capture);
+    for (std::uint8_t const owner :
+         {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}, k_zone_closed}) {
+        std::uint8_t const owners[] = {owner};
+        for (std::uint8_t const team : {k_merc_team, std::uint8_t{1}, std::uint8_t{2}}) {
+            EXPECT_FALSE(spawnSpotLost(map, team, owners, 0.0, k_linked_y_mm))
+                << "owner " << int{owner} << ", team " << int{team};
+        }
+    }
+}
+
+TEST(SpawnSpotLostTest, AServingZoneOverTheFlagZoneKeepsTheOverlapOnly) {
+    GameMap map = twoTeamZoneMapPlusZoneOfKind(MapZoneKind::k_flag);
+    PlanShape const& flag_area = map.spawn_zones[2].footprint;
+    SpawnZone overlapping = map.spawn_zones[0];  // team 1, unlinked
+    overlapping.footprint.radius_mm = flag_area.radius_mm;
+    overlapping.footprint.center_x_mm = flag_area.center_x_mm - flag_area.radius_mm;
+    overlapping.footprint.center_y_mm = flag_area.center_y_mm;
+    double const in_both_x_mm = flag_area.center_x_mm - flag_area.radius_mm / 2.0;
+    double const beside_x_mm = flag_area.center_x_mm + flag_area.radius_mm / 2.0;
+    map.spawn_zones.push_back(overlapping);
+
+    std::uint8_t const owners[] = {2};
+    EXPECT_FALSE(spawnSpotLost(map, 1, owners, in_both_x_mm, k_linked_y_mm));
+    EXPECT_TRUE(spawnSpotLost(map, 1, owners, beside_x_mm, k_linked_y_mm));
+}
+
+TEST(SpawnSpotLostTest, TheEdgeOfTheSpawnAreaIsTheEdgeOfTheLoss) {
+    GameMap const map = twoTeamZoneMapPlusZoneOfKind(MapZoneKind::k_flag);
+    PlanShape const& area = map.spawn_zones[2].footprint;
+    std::uint8_t const owners[] = {2};
+    for (double const side : {-1.0, 1.0}) {
+        EXPECT_TRUE(spawnSpotLost(map, 1, owners, side * (area.radius_mm - 1.0), k_linked_y_mm));
+        EXPECT_FALSE(spawnSpotLost(map, 1, owners, side * (area.radius_mm + 1.0), k_linked_y_mm))
+            << "inside the flag zone itself, outside its spawn area";
+    }
+}
+
+TEST(SpawnSpotLostTest, WhereverItIsTrueThePickerRefusesTheZoneOrTheBounds) {
+    GameMap map = twoTeamZoneMapPlusZoneOfKind(MapZoneKind::k_flag);
+    map.play_bounds = PlayBoundsMm{-8000.0, 8000.0, -8000.0, k_linked_y_mm};  // cuts the flag zone
+    int lost = 0;
+    for (std::uint8_t const owner :
+         {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}, k_zone_closed}) {
+        std::uint8_t const owners[] = {owner};
+        for (std::uint8_t const team : {k_merc_team, std::uint8_t{1}, std::uint8_t{2}}) {
+            for (double x = -8000.0; x <= 8000.0; x += 200.0) {
+                for (double y = -8000.0; y <= 8000.0; y += 200.0) {
+                    if (!spawnSpotLost(map, team, owners, x, y)) continue;
+                    ++lost;
+                    SpawnPickRefusal const why =
+                        spawnPickRefusal(map, team, owners, x, y, {}, k_separation_mm);
+                    EXPECT_TRUE(why == SpawnPickRefusal::k_outside_zone ||
+                                why == SpawnPickRefusal::k_outside_bounds)
+                        << "owner " << int{owner} << ", team " << int{team} << " at " << x << ", "
+                        << y;
+                }
+            }
+        }
+    }
+    EXPECT_GT(lost, 0);
 }
 
 // --- circle play area ---------------------------------------------------
