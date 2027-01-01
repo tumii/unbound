@@ -618,15 +618,26 @@ struct VersionRefusals {
 ///     replayed request (spawnPromoted) and respawnLocal run the same check with the promoted
 ///     id or k_ego_agent_id. The request a promotion replays is the entrant's latest
 ///     SpawnRequest as received, reserve_only or not (the joiner's last_spawn_request, the
-///     ego's last respawnLocal), recorded whether that request was refused or not. A ladder
-///     entrant that went through the join funnel once (any joiner with an id; the ego once
-///     respawnLocal ran) promoted with no request on record (none since the last map or mode
-///     change) gets the server's default pick instead: the
-///     defaultLoadout of the first k_unpicked_entrant_suits entry spawnRefusalFor does not refuse
-///     (else the first entry, refused as any request is), at defaultSpawnRequest of its team,
+///     ego's last respawnLocal), recorded whether that request was refused or not, a lost spot
+///     aside (see "Lost spot"). A ladder entrant that went through the join funnel once (any
+///     joiner with an id; the ego once respawnLocal ran) promoted with no request on record (none
+///     since the last map or mode change, or forgotten with its lost spot) gets the server's
+///     default pick instead: the defaultLoadout of the first k_unpicked_entrant_suits entry
+///     spawnRefusalFor does not refuse (else the first entry, refused as any request is), at
+///     defaultSpawnRequest of its team,
 ///     placed by selectSpawn like any request and not recorded as its last request. A promotion
 ///     that gives a joiner's agent a body sends that joiner one plain k_welcome, as a
 ///     k_spawn_request does.
+///   - Lost spot: a k_spawn_request whose point is spawnSpotLost for the joiner's team (its pending
+///     funnel team without an id) is not placed. The joiner's recorded request is cleared, its
+///     marker and body stay as they are, and it gets k_spawn_spot_lost_line as one private server
+///     line. A non-reserve_only one is also answered by one k_respawn_refused(k_no_spot) on the
+///     reliable stream after the line, and by the Welcome, as for a spawnRefusalFor refusal; it
+///     builds no body and mints no id. This check comes before every other rule for spawn requests
+///     but the limit that holds one back (see "Spawn request limit"): a held one is judged when it
+///     is applied. respawnLocal does the same for the ego: recorded request cleared, line, and,
+///     not reserve_only, localRespawnRefusals() grows by one. tick() drops what is lost later (see
+///     its "Lost spawns").
 ///   - Hello: a Hello naming this build's version but no nonce (decodeHelloNonce nullopt) is
 ///     ignored when the peer has a joiner. A Hello without a nonce from a peer that is no joiner is
 ///     not answered and its peer is disconnected. A new peer's joiner gets a reliable stream of
@@ -656,15 +667,15 @@ struct VersionRefusals {
 ///     One not admitted is held; a newer one of either kind replaces it; a request of either kind
 ///     admitted at once discards it. tick() applies the held one at the first tick its kind's
 ///     interval has passed, exactly as if it had just arrived.
-///   - Repeated and live-body spawn requests: a non-reserve_only request equal to the joiner's
-///     last recorded request (loadout, x_mm, y_mm, dir_x_milli, dir_y_milli,
-///     hold_until_release; reserve_only ignored) while the joiner's agent has a body with armor
-///     above 0 is answered by one k_welcome for its id and nothing else: the body, its hold, the
-///     spawn marker and the recorded request stay as they are. Any other non-reserve_only request
-///     while that body's spawn_hold_remaining_ns is 0 is applied as a reserve_only one (marker
-///     and recorded request updated, the body untouched, no Welcome). A request for a body in its
-///     hold that differs from the recorded one re-places it and restarts the hold, as do
-///     requests from a joiner whose agent has no body or that has no id.
+///   - Repeated and live-body spawn requests (none of this for a lost spot, see "Lost spot"): a
+///     non-reserve_only request equal to the joiner's last recorded request (loadout, x_mm, y_mm,
+///     dir_x_milli, dir_y_milli, hold_until_release; reserve_only ignored) while the joiner's agent
+///     has a body with armor above 0 is answered by one k_welcome for its id and nothing else: the
+///     body, its hold, the spawn marker and the recorded request stay as they are. Any other
+///     non-reserve_only request while that body's spawn_hold_remaining_ns is 0 is applied as a
+///     reserve_only one (marker and recorded request updated, the body untouched, no Welcome). A
+///     request for a body in its hold that differs from the recorded one re-places it and restarts
+///     the hold, as do requests from a joiner whose agent has no body or that has no id.
 ///   - Team request limit: a joiner spends one token of its own TokenBucket
 ///     (k_team_request_burst, k_team_request_refill_ns, host time) per k_team_request applied,
 ///     before and after its first spawn alike (the spawn does not refill the bucket).
@@ -823,11 +834,16 @@ class GameHost {
     ///   localRespawnRefusals() grows by one. Not reserve_only with resetAgent returning false
     ///   while the ego is not on k_spectator_team: the ego gets k_respawn_round_line privately and
     ///   localRespawnRefusals() grows by one; a spectator's refused reset counts nothing.
+    ///   Before all of this, a column that is spawnSpotLost for the ego's team is not placed: the
+    ///   recorded last spawn request is cleared, the reservation and the body stay as they are, the
+    ///   ego gets k_spawn_spot_lost_line privately and, not reserve_only, localRespawnRefusals()
+    ///   grows by one.
     void respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only);
 
     /// \brief How many times the ego got no body since construction: a non-reserve respawnLocal
-    ///   refused by spawnRefusalFor, or by resetAgent while the ego is not a spectator, and every
-    ///   refused death or round-end respawn of the ego (see tick()). Never decreases.
+    ///   refused for a lost spot (spawnSpotLost), by spawnRefusalFor, or by resetAgent while the
+    ///   ego is not a spectator, every refused death or round-end respawn of the ego and every held
+    ///   body of it withdrawn from a lost spot (see tick()). Never decreases.
     [[nodiscard]] std::uint32_t localRespawnRefusals() const;
 
     /// The host's own suicide -- the local counterpart of a joiner's k_suicide_request, through
@@ -1280,9 +1296,26 @@ class GameHost {
     ///   body's current x/y (bots). The agent keeps its id and team; the body has the factory's
     ///   spawn hold and hold_until_release false. Its spawn marker becomes that point (bots have
     ///   none). A joiner's agent is sent one plain k_welcome (its id, the state after its reset,
-    ///   the current map generation). An agent whose spawn spawnRefusalFor refuses keeps its body
-    ///   and is sent nothing. Agents without a body stay without one.
-    /// \detail Death respawn: in every mode but k_shootout, after the go-live respawn and before
+    ///   the current map generation). An agent whose spawn spawnRefusalFor refuses even in its
+    ///   current suit (the suit is over its team's cap) keeps its body and is sent nothing here;
+    ///   when that body is still in its spawn hold in a flag zone that turned neutral with the go,
+    ///   the lost-spawn step below withdraws it and refuses its player with k_no_spot like any
+    ///   other. Agents without a body stay without one.
+    /// \detail Lost spawns: in every mode but k_shootout, after the go-live respawn and before the
+    ///   death respawn, for the ego (once respawnLocal ran) and every joiner, each judged with its
+    ///   team (a joiner without an id: its pending funnel team, else 0) and the zone owners after
+    ///   the step:
+    ///   - a recorded request whose point is spawnSpotLost is cleared;
+    ///   - a spawn marker whose point is spawnSpotLost is cleared, and the markers are broadcast;
+    ///   - a body in its spawn hold whose position is spawnSpotLost is withdrawn
+    ///     (GameServer::withdrawHeldBody) and the player refused with k_no_spot: a joiner gets one
+    ///     k_respawn_refused on its reliable stream, the ego adds one to localRespawnRefusals().
+    ///   A player whose request was cleared or body withdrawn gets k_spawn_spot_lost_line once,
+    ///   before the refusal; a delayed joiner gets no line for a cleared request. A cleared marker
+    ///   alone sends no line. A victim of this tick whose request was cleared is then refused by
+    ///   the death respawn with k_no_spot. A body past its hold stays. Bots are never touched. The
+    ///   lines and refusals are never fed to the record feed.
+    /// \detail Death respawn: in every mode but k_shootout, after the lost spawns and before
     ///   the tick's game events and snapshots, every DeathEvent of the tick whose victim is the
     ///   ego (once it has picked a spawn: respawnLocal ran) or a joiner's agent, and that has no
     ///   body after the step, is answered in this tick: with the victim's last spawn request
@@ -1461,8 +1494,8 @@ class GameHost {
     [[nodiscard]] SpectatorList spectators() const;
 
     /// \brief Every known reservation (host ego + joiners that ever sent a spawn request past the
-    ///   team-pick check and the player-place check; a request refused for having no team pick or
-    ///   no free player place records none and leaves an earlier marker as it was), the
+    ///   lost-spot, team-pick and player-place checks; a request refused by one of them records
+    ///   none and leaves an earlier marker as it was; tick() clears one whose spot is lost), the
     ///   k_spawn_markers payload of the record feed. tick() sends the markers when this list's
     ///   whole k_spawn_markers encoding differs from the last one sent, and on the slow cadence:
     ///   this list whole to the record feed, and to each peer the k_spawn_markers_batch datagrams
@@ -1620,7 +1653,8 @@ class GameHost {
         std::optional<std::pair<std::uint64_t, std::int64_t>> coasted_baseline;
         // This joiner's spawn reservation -- filled from its own k_spawn_request (which IS the
         // reservation announcement) rather than a separate marker message.
-        // Persists across death; dropped only when the joiner disconnects.
+        // Persists across death; dropped when its spot is lost (dropLostSpawns), at a map or mode
+        // change and when the joiner disconnects.
         std::optional<SpawnMarkerData> spawn_marker;
         // The team this joiner picked BEFORE it had an id: the join funnel
         // picks a team first, so the pick lands here and is applied (and used
@@ -1634,7 +1668,7 @@ class GameHost {
         // This joiner's most recently requested spawn (suit + raw, pre-clamp
         // x/y) -- what a ladder promotion (see tick()'s k_up_next handling)
         // replays on its behalf, since a promotion out of k_spectator_team
-        // builds no body of its own.
+        // builds no body of its own. Cleared when its spot is lost.
         std::optional<SpawnRequestData> last_spawn_request;
         // Snapshot delta compression, per client (the class's "Delta rule"): the newest
         // counted ack, and the tick and viewer of each of the last
@@ -1724,7 +1758,10 @@ class GameHost {
         // The team backlog of its first agent id (sendTeamBacklog) waits for its switch to live.
         bool team_backlog_owed = false;
     };
-    /// \brief The part of a SpawnRequest every request shares: records it as `joiner`'s last
+    /// \brief The team a spawn request of `joiner` is judged and placed for: its agent's team when
+    ///   it has an id, else its pending funnel team, 0 without either.
+    [[nodiscard]] std::uint8_t spawnTeam(Joiner const& joiner) const;
+    /// \brief The part of a SpawnRequest every placed request shares: records it as `joiner`'s last
     ///   request, then, past the team-pick check (the class's "No body before a team"), places it
     ///   with selectSpawn, records the result as its spawn marker and marks the markers dirty.
     ///   Returns the placed point and the team it was placed for; nullopt when the team-pick check
@@ -1898,10 +1935,10 @@ class GameHost {
     ///   stream's clock is advanced past every timeout.
     void sendKickRefusal(PeerId peer);
     /// \brief A k_spawn_request past its admission (the spawn request limit and a held team
-    ///   request): the class's "Repeated and live-body spawn requests" for a non-reserve_only one
-    ///   with a live body, else the player-place check of a teamless mode's first spawn,
-    ///   placeSpawnRequest, the team-pick line, the spawnRefusalFor check, addAgent or resetAgent
-    ///   and the Welcome. Returns a stale uid twin found by a first spawn,
+    ///   request): the class's "Lost spot" first, then its "Repeated and live-body spawn requests"
+    ///   for a non-reserve_only one with a live body, else the player-place check of a teamless
+    ///   mode's first spawn, placeSpawnRequest, the team-pick line, the spawnRefusalFor check,
+    ///   addAgent or resetAgent and the Welcome. Returns a stale uid twin found by a first spawn,
     ///   for the caller to release once it no longer holds `joiner`; nullopt otherwise.
     std::optional<PeerId> applySpawnRequest(Joiner& joiner, SpawnRequestData request);
     /// \brief A k_team_request past the team request limit: an auto or explicit team, a
@@ -2038,6 +2075,10 @@ class GameHost {
     // Go-live respawn (see tick(); not in k_shootout): every agent with a body gets a fresh
     // spawn-factory body at a re-selected spawn point; a joiner's agent is sent a k_welcome.
     void respawnForLive();
+    // Lost spawns (see tick(); not in k_shootout): the recorded requests, markers and held bodies
+    // of the ego (once it picked) and the joiners in flag zones their teams may not use are
+    // dropped, with the line and a refusal for a withdrawn body.
+    void dropLostSpawns();
     // Death respawn (see tick(); not in k_shootout): every dead ego (once it picked) or joiner
     // agent of this tick's deaths without a body gets a held spawn-factory body at its last
     // request, or a k_respawn_refused / localRespawnRefusals count.
@@ -2125,7 +2166,7 @@ class GameHost {
     // Staged stats rows wait for the next tick's send (stageAgentStats, stageAgentRole).
     bool m_stats_dirty = false;
     // The ego's own counterpart of Joiner::last_spawn_request -- what
-    // spawnPromoted replays for k_ego_agent_id.
+    // spawnPromoted replays for k_ego_agent_id. Cleared when its spot is lost.
     std::optional<SpawnRequestData> m_local_last_spawn_request;
     // Server-browser info (see configureServerInfo).
     ServerInfoData m_server_info_base;

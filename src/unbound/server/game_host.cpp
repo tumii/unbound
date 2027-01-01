@@ -380,6 +380,55 @@ void GameHost::respawnDead() {
     for (std::uint64_t const id : victims) respawnHeld(id, true);
 }
 
+void GameHost::dropLostSpawns() {
+    struct Dropped {
+        bool request = false;
+        bool body = false;
+    };
+    auto const drop = [&](std::optional<std::uint64_t> id, std::uint8_t team,
+                          std::optional<SpawnRequestData>& request,
+                          std::optional<SpawnMarkerData>& marker) {
+        auto const lost = [&](std::int64_t x_mm, std::int64_t y_mm) {
+            return spawnSpotLost(m_server.map(), team, m_server.zoneOwners(),
+                                 static_cast<double>(x_mm), static_cast<double>(y_mm));
+        };
+        Dropped dropped;
+        if (request && lost(request->x_mm, request->y_mm)) {
+            request.reset();
+            dropped.request = true;
+        }
+        if (marker && lost(marker->x_mm, marker->y_mm)) {
+            marker.reset();
+            m_spawn_markers_dirty = true;
+        }
+        if (!id) return dropped;
+        auto const body =
+            std::ranges::find(m_server.state().agents, *id,
+                              [](PlayerState const& agent) { return agent.spawn.agent_id; });
+        dropped.body = body != m_server.state().agents.end() &&
+                       lost(toMillimeters(body->live.body.position.x),
+                            toMillimeters(body->live.body.position.y)) &&
+                       m_server.withdrawHeldBody(*id);
+        return dropped;
+    };
+    std::string const line(k_spawn_spot_lost_line);
+    std::span<std::string const> const lines(&line, 1);
+    if (m_local_picked_once) {
+        Dropped const dropped = drop(k_ego_agent_id, m_server.teamOf(k_ego_agent_id),
+                                     m_local_last_spawn_request, m_local_spawn_marker);
+        if (dropped.request || dropped.body) deliverPrivateChat(k_ego_agent_id, lines);
+        if (dropped.body) ++m_local_respawn_refusals;
+    }
+    for (Joiner& joiner : m_joiners) {
+        Dropped const dropped = drop(joiner.agent_id, spawnTeam(joiner), joiner.last_spawn_request,
+                                     joiner.spawn_marker);
+        if (dropped.body || (dropped.request && !joiner.delayed)) sendServerLines(joiner, lines);
+        if (dropped.body) {
+            joiner.reliable.send(encodeRespawnRefused(RespawnRefusalReason::k_no_spot));
+        }
+    }
+}
+
 void GameHost::respawnRoundEnd() {
     for (std::uint64_t const id : roundEndRespawnIds(m_server)) respawnHeld(id, false);
 }
@@ -1472,10 +1521,18 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
     Loadout const loadout{spawn.spawn.suit_type, spawn.spawn.loadout.weapons};
     std::int32_t const dir_x_milli = dirMilli(direction.x);
     std::int32_t const dir_y_milli = dirMilli(direction.y);
-    // Remembered regardless of whether this request lands right now (see
-    // resetAgent's spectator gate) -- a later promotion out of spectator
-    // replays it via spawnPromoted.
+    // Remembered, unless its spot is lost, regardless of whether this request lands right now
+    // (see resetAgent's spectator gate) -- a later promotion out of spectator replays it via
+    // spawnPromoted.
     m_local_picked_once = true;
+    if (spawnSpotLost(m_server.map(), m_server.teamOf(k_ego_agent_id), m_server.zoneOwners(), x_mm,
+                      y_mm)) {
+        m_local_last_spawn_request.reset();
+        std::string const line(k_spawn_spot_lost_line);
+        deliverPrivateChat(k_ego_agent_id, std::span<std::string const>(&line, 1));
+        if (!reserve_only) ++m_local_respawn_refusals;
+        return;
+    }
     m_local_last_spawn_request = SpawnRequestData{loadout,
                                                   static_cast<std::int64_t>(x_mm),
                                                   static_cast<std::int64_t>(y_mm),
@@ -1904,6 +1961,10 @@ void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
     sendDelayState(*joiner);
 }
 
+std::uint8_t GameHost::spawnTeam(Joiner const& joiner) const {
+    return joiner.agent_id ? m_server.teamOf(*joiner.agent_id) : joiner.pending_team.value_or(0);
+}
+
 std::optional<GameHost::PlacedRequest> GameHost::placeSpawnRequest(
     Joiner& joiner, SpawnRequestData const& request) {
     // Remembered regardless of whether THIS request lands right now (resetAgent no-ops while
@@ -1918,8 +1979,7 @@ std::optional<GameHost::PlacedRequest> GameHost::placeSpawnRequest(
     // joiner's team may use, and relocates it only if it crowds a same-team reservation. A joiner
     // with no id yet spawns on the team it picked in the funnel (team 0, the only team, in a
     // teamless mode where it picked none).
-    std::uint8_t const team =
-        joiner.agent_id ? m_server.teamOf(*joiner.agent_id) : joiner.pending_team.value_or(0);
+    std::uint8_t const team = spawnTeam(joiner);
     SpawnPoint const point =
         selectSpawn(m_server.map(), team, m_server.zoneOwners(), static_cast<double>(request.x_mm),
                     static_cast<double>(request.y_mm), reservationsExcept(joiner.agent_id),
@@ -1934,6 +1994,17 @@ std::optional<GameHost::PlacedRequest> GameHost::placeSpawnRequest(
 }
 
 std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestData request) {
+    if (spawnSpotLost(m_server.map(), spawnTeam(joiner), m_server.zoneOwners(),
+                      static_cast<double>(request.x_mm), static_cast<double>(request.y_mm))) {
+        joiner.last_spawn_request.reset();
+        std::string const line(k_spawn_spot_lost_line);
+        sendServerLines(joiner, std::span<std::string const>(&line, 1));
+        if (!request.reserve_only) {
+            joiner.reliable.send(encodeRespawnRefused(RespawnRefusalReason::k_no_spot));
+            sendWelcome(joiner);
+        }
+        return std::nullopt;
+    }
     if (!request.reserve_only && joiner.agent_id) {
         auto const body =
             std::ranges::find(m_server.state().agents, *joiner.agent_id,
@@ -2788,6 +2859,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         m_server.match().phase == MatchPhase::k_live) {
         respawnForLive();
     }
+    if (!shootout) dropLostSpawns();
     if (!shootout) respawnDead();
     if (!shootout) respawnRoundEnd();
     std::vector<NetGameEvent> const tick_events = m_round_launches.withLaunchOffsets(
