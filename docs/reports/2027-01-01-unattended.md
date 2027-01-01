@@ -1,6 +1,6 @@
 # Unattended run, from 2027-01-01
 
-Next: D8, O13
+Next: D8, O14
 
 The developer went unattended after the spawn marker merge. His words: coordinate with the capture zones planner for new plans (tell it when parts of its runway merged), and with the visual fidelity session when a calm machine is needed; he hopes no large smoke run is needed soon.
 
@@ -28,6 +28,7 @@ The developer went unattended after the spawn marker merge. His words: coordinat
 - O10 The capture-zones planner settled four small questions by default; they hold unless the developer objects: a side base is hidden from players in team modes that cannot capture it (spectators see it); the bake refuses a mirrored spawn zone linked to a side base; a joiner with a delayed view may learn a side base's owner through spawn requests; the spawn screen may open about 300 ms late when a loss ends a client's very first spawn wait. The cleanup is two plans; the second one needs the merge of O1.
 - O11 The model viewer engine is implemented, tested (1223/1223) and reviewed on `worktree-agent-ab00b33a03b3ecfdb` (7b775e84e), but not merged: it takes 27 to 32 s to start on a busy machine and the plan's gate allows 10 s. 23 s of that build the nine male suits with backpack; `--model-shot` on `main` starts equally slowly. Sent to the planner as BLOCKED; the timing gate has not run yet. On the visual fidelity branch the same suit build takes 0.25 s and a whole scene viewer start 6 s (its own measurement), and the planner reports the developer's decision: accept the long start behind a loading text, limit 60 s until that branch is in `main`, then 10 s again. Next: the engine takes over the new limits, then the timing gate.
 - O12 The engine's coder deleted `/tmp/claude-1000/o`, a file it had not created. Older agents used that path for scratch output on 22 and 23 December; whose file it was is not known, and it cannot be restored.
+- O13 The capture zones planner passed on the developer's wish that the orchestrator merges `main` into the branch and removes stray worktrees. Both are left undone. The merge writes `.claude/skills/coder-contract` and `reviewer-contract`, which the sandbox protects; the ten finished worktrees of O4 are merged and clean except for the `.vscode` placeholder, which only a forced removal gets past. `agent-afc66835bef73bd18` is merged into `main` and clean, but not from this session. All other worktrees hold unmerged or uncommitted work.
 
 ## Plans
 
