@@ -39,6 +39,7 @@
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/peer.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/round_listing.hpp"
 #include "src/unbound/net/row_batches.hpp"
@@ -429,13 +430,19 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::optional<std::chrono::steady_clock::time_point> first_hello_time;
     auto last_wait_notice = last_hello;
     static_cast<void>(beginHelloEpisode(joiner_link));
+    // What arrived in one batch behind the Welcome that ended the handshake (the host sends its
+    // match state, roster and markers right after it): the first main-loop iteration takes it,
+    // ahead of its own receive.
+    std::vector<Datagram> behind_welcome;
     while (!client && !stop_token.stop_requested()) {
-        for (auto const& [from, datagram] : link.receive()) {
+        std::vector<Datagram> batch = link.receive();
+        auto received = batch.begin();
+        for (; received != batch.end() && !client; ++received) {
+            std::vector<std::byte> const& datagram = received->bytes;
             try {
                 replay.clientMessage(datagram);
                 if (messageType(datagram) == MessageType::k_welcome) {
                     std::uint32_t const epoch = decodeWelcomeStreamEpoch(datagram);
-                    // ISSUE 26-12-22-25 A join can hang when the map changes during the handshake
                     if (!welcomeRestartsStream(joiner_link, epoch)) continue;
                     // Whatever can throw comes before the epoch is adopted: a refused Welcome
                     // must leave a later one of the same epoch welcome.
@@ -485,6 +492,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 // Stray/garbage datagram on an open UDP port: ignore it.
             }
         }
+        behind_welcome.assign(std::make_move_iterator(received),
+                              std::make_move_iterator(batch.end()));
         if (!client) {
             auto const now = std::chrono::steady_clock::now();
             if (now - last_hello >= std::chrono::milliseconds(500)) {
@@ -844,7 +853,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // (welcomeRestartsStream), before anything after it is unwrapped; a Welcome of the old
         // stream resets nothing.
         bool reliable_restart_pending = awaitsReliableRestart(joiner_link);
-        for (auto& [from, raw] : link.receive()) {
+        std::vector<Datagram> arrivals = std::exchange(behind_welcome, {});
+        std::ranges::move(link.receive(), std::back_inserter(arrivals));
+        for (auto& [from, raw] : arrivals) {
             if (provesHostAlive(joiner_link, raw)) {
                 last_server_datagram = std::chrono::steady_clock::now();
             }
@@ -1048,21 +1059,19 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             std::printf("[net] spawned as agent %llu\n",
                                         static_cast<unsigned long long>(joiner_link.local_id));
                         }
-                        // Without an agent id a new stream may be a restarted host's, which counts
-                        // its mode changes from 0.
+                        // A new stream without an agent id: the host may be a restarted one, which
+                        // counts its mode changes from 0, and it holds no team for us, so the last
+                        // choice goes out again, ahead of every later spawn request. The published
+                        // team follows it as it does for a fresh pick without an id.
                         if (joiner_link.stream_epoch != held_epoch &&
                             joiner_link.local_id == k_unspawned_agent_id) {
                             renew_mode_changes_baseline = true;
-                        }
-                        // A new stream without an agent id: the host holds no team for us, so the
-                        // last choice goes out again, ahead of every later spawn request. The
-                        // published team follows it as it does for a fresh pick without an id.
-                        if (joiner_link.stream_epoch != held_epoch &&
-                            joiner_link.local_id == k_unspawned_agent_id && team_memory.held) {
-                            reliable.send(encodeTeamRequest(*team_memory.held));
-                            session_team = team_memory.held->kind == TeamRequestKind::k_spectate
-                                               ? k_spectator_team
-                                               : 0;
+                            if (team_memory.held) {
+                                reliable.send(encodeTeamRequest(*team_memory.held));
+                                session_team = team_memory.held->kind == TeamRequestKind::k_spectate
+                                                   ? k_spectator_team
+                                                   : 0;
+                            }
                         }
                         break;
                     }
