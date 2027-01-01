@@ -1,6 +1,6 @@
 # Unattended run, from 2027-01-01
 
-Next: D7, O10
+Next: D8, O10
 
 The developer went unattended after the spawn marker merge. His words: coordinate with the capture zones planner for new plans (tell it when parts of its runway merged), and with the visual fidelity session when a calm machine is needed; he hopes no large smoke run is needed soon.
 
@@ -12,18 +12,19 @@ The developer went unattended after the spawn marker merge. His words: coordinat
 - D4 Rejoin plan, beyond its design: a restarted host counts its mode changes from 0, which the client took for a mode change when `/mode` had been used before; a returning spectator then landed in the join funnel. Fixed on the same branch: the first match state after such a reconnect is a mode change only when the mode itself differs. This needs a signed baseline in `session/delayed_spool` too, and match states that arrive before the reconnect's Welcome are shown but not counted. Accepted: a `/mode` to the same mode during the outage goes unnoticed by such a client.
 - D5 A defect older than the rejoin plan is fixed on its branch: everything that arrived in one batch behind the server's Welcome (match state, roster, spectators, markers) was dropped by the client's handshake, so a fresh join showed no game mode for up to 2 s and missed a `/mode` in that time. The main loop now gets those datagrams.
 - D6 Capture zones piece 3: a held body that go-live cannot move, because even its current suit is over the suit cap, is taken out of the now neutral base and its player picks again, like every other lost spawn. The plan's criterion 5 had left the case open.
+- D7 While the capture-zones planner writes the cleanup plan, `PLAN-model-viewer-engine.md` runs on `main`, so the wait is used. Still one building worktree at a time.
 
 ## Open points for the developer
 
-- O1 `feature/capture-zones` needs `main` merged in before its end. The merge changes files under `.claude/skills`, which my sandbox keeps read-only, and I may not go around that. One command from the repo root does it, when no agent works on that branch: `git -C .claude/worktrees/capture-zones merge main`. The first pieces can run without it.
+- O1 `feature/capture-zones` needs `main` merged in before its end. The merge changes files under `.claude/skills`, which my sandbox keeps read-only, and I may not go around that. One command from the repo root does it, when no agent works on that branch: `git -C .claude/worktrees/capture-zones merge main`. All pieces but the cleanup are in and no agent works there now, so this is the best moment for it; conflicts in `docs/STATUS.md` and `server/game_host.hpp` are mine to resolve.
 - O2 To playtest: P-HUD-68, the large scoreboard on Shift+Tab, with game version 2653C on every machine.
 - O3 The last debt-critic audit was on 2026-12-06, more than two weeks ago; I can run one on your word.
-- O4 The finished worktrees of the capture-zones pieces cannot be removed without force: the sandbox left an empty `.vscode` in each. Nothing in them is needed, both branches are merged. `git worktree remove --force .claude/worktrees/agent-ad4ab5f33d2cfff1b` and the same for `agent-a41016a8ec4836ceb`, `agent-a0b1c5a002aceefaa`, `agent-af6af395d24f30d31`, `agent-a3101622ff91d429f`, `agent-a394d367437b5936f`, `agent-a3d5ea5092fe478ce`, `agent-a536992931f886d05` and `agent-aa106f42a6eb1cc1f`; later ones are added here.
+- O4 The finished worktrees of the capture-zones pieces cannot be removed without force: the sandbox left an empty `.vscode` in each. Nothing in them is needed, both branches are merged. `git worktree remove --force .claude/worktrees/agent-ad4ab5f33d2cfff1b` and the same for `agent-a41016a8ec4836ceb`, `agent-a0b1c5a002aceefaa`, `agent-af6af395d24f30d31`, `agent-a3101622ff91d429f`, `agent-a394d367437b5936f`, `agent-a3d5ea5092fe478ce`, `agent-a536992931f886d05`, `agent-aa106f42a6eb1cc1f` and `agent-ac2dc064d4619ff7d`; later ones are added here.
 - O5 Answered, as the planner recorded it in the runway: every player sees a neutral side base on the spawn screen in grey, and the look (4c to 4e) runs with the `normal` pair.
 - O6 The tester's path guard refuses grep on headers and test files too; the tester of piece 4 went around it once with a small script (its report: one header and test files, no implementation) and disclosed it. The developer may want to let the guard allow searches of headers and tests.
 - O7 Which branch reaches `main` first, visual fidelity or capture zones? The second one joins the renderers; the visual fidelity session offers to do that. Recommended: visual fidelity first.
 - O8 `PLAN-shadow-edges.md` (main, `Pair: low`) waits until the visual fidelity branch is in `main`, as agreed with that session, unless the developer wants it earlier.
-- O9 Queued on `main`, order for the developer to pick: `PLAN-model-viewer-engine.md`, then `PLAN-model-viewer-page.md`, which starts only after the engine's timing gate passed on both GPUs. The gate needs a quiet machine for about six minutes per GPU, to be agreed with the visual fidelity session. Without his word they follow the capture-zones series.
+- O9 Queued on `main`, order for the developer to pick: `PLAN-model-viewer-engine.md`, then `PLAN-model-viewer-page.md`, which starts only after the engine's timing gate passed on both GPUs. The gate needs a quiet machine for about six minutes per GPU, to be agreed with the visual fidelity session. The engine runs already (D7).
 
 ## Plans
 
@@ -110,3 +111,10 @@ A map can mark a structure so that its outline follows the team of the nearest s
 MERGED 93d18ed9c into the feature branch, tree equal to the reviewed one: unit stage green (1224), the other three gates green. Smoke deferred to the branch end.
 Checklist (on the branch): STATUS unchanged (names no map format number); status/maps.md touched; issues unchanged (leftovers in the runway); PLAYTEST, KEYS unchanged; MAP unchanged (no header added or moved); plan removed, runway state rewritten; worktree: O4. Map format version 3: copies of baked maps need a refresh.
 Runs: coder 43 calls, 91 min (nearly a full rebuild, every map baked); tester 32, 5 min; reviewer 19, 2 min; 18 files.
+
+### Capture zones piece 4e: team outlines drawn (feature/capture-zones)
+
+A marked building is outlined in the colour of the team that holds its base, in the 3D view, on the spawn screen and in the 2D side view; neutral keeps the map's black line. No defect and no fix round; the art critic found it readable at 60 m, but on a line one pixel wide, so P-FUNNEL-46 asks for it in motion. Two extra pictures with players in front of the building, judged by me, show the players first.
+MERGED 0d279294e into the feature branch, tree equal to the reviewed one: unit stage green (1226), the other three gates green. Smoke deferred to the branch end.
+Checklist (on the branch): STATUS unchanged (its summary holds); status/presentation.md and status/maps.md touched; issues unchanged (leftovers in the runway); PLAYTEST unchanged (P-FUNNEL-46 held in the runway); KEYS unchanged; MAP touched (`team_outline`); plan removed, runway state rewritten; worktree: O4.
+Runs: coder 38 calls, 30 min; tester 41, 5 min; reviewer 21, 2 min; art critic 26, 1 min; 22 files.
