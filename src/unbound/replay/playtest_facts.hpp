@@ -91,10 +91,11 @@ inline constexpr std::int64_t k_pass_sample_ms = 50;
 ///     k_flag_returned and k_flag_captured of that team clears it after it is read. A k_flag_taken
 ///     with detail 2 whose team has a pending throw is a pass when the catcher (subject) differs
 ///     from the thrower and, for every t = throw + k_pass_sample_ms, throw + 2 * k_pass_sample_ms,
-///     ... with t <= catch - k_pass_sample_ms, the first flag of worldAt(t) whose spawn.team_id
-///     equals the team has live.phase == FlagPhase::k_flying (no such flag in a sample: not a
-///     pass). A catch less than 2 * k_pass_sample_ms after its throw has no samples and is a
-///     pass.
+///     ... with t <= catch - k_pass_sample_ms, the first flag of worldAt(t) that captures no zone
+///     and whose spawn.team_id equals the team has live.phase == FlagPhase::k_flying (no such flag
+///     in a sample: not a pass). A catch less than 2 * k_pass_sample_ms after its throw has no
+///     samples and is a pass. Events with a `zone_index` other than k_flag_no_zone neither set,
+///     clear nor complete a throw. Grabs count them.
 ///   - Fires: every NetGameEvent of kind k_fire in k_game_events messages adds 1 to
 ///     fires[weapon] (a weapon byte at or past k_count adds nothing).
 ///   - Spawns: for t = start, start + k_spawn_sample_ms, ... while t <= end, each agent of

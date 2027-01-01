@@ -808,6 +808,29 @@ TEST(FlagCueForTest, NonFlagCueKindsAreSilentForTheFlagsTeam) {
     }
 }
 
+TEST(FlagCueForTest, AnOwnedZonesFlagTakenFromItsStandIsTheAlarmForItsOwnerOnly) {
+    for (std::uint8_t const owner : {1, 2}) {
+        SCOPED_TRACE(static_cast<int>(owner));
+        MatchEventData event = takenFromStand(owner);
+        event.zone_index = 0;
+        auto const enemy = static_cast<std::uint8_t>(3 - owner);
+        EXPECT_EQ(flagCueFor(event, owner), SoundKind::k_flag_alarm);
+        EXPECT_EQ(flagCueFor(event, enemy), SoundKind::k_flag_grab);
+        EXPECT_EQ(flagCueFor(event, k_spectator_team), SoundKind::k_flag_grab);
+        EXPECT_EQ(flagCueFor(event, 0), SoundKind::k_flag_grab) << "a MERC listener";
+    }
+}
+
+TEST(FlagCueForTest, ANeutralZonesFlagTakenFromItsStandIsTheGrabForEveryone) {
+    MatchEventData event = takenFromStand(0);
+    event.zone_index = 0;
+    for (std::uint8_t const listener :
+         {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}, k_spectator_team}) {
+        EXPECT_EQ(flagCueFor(event, listener), SoundKind::k_flag_grab)
+            << static_cast<int>(listener);
+    }
+}
+
 // ---- playbackSoundEvents ----------------------------------------------------------------
 
 constexpr std::int64_t k_s = 1'000'000'000;

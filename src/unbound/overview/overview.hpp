@@ -105,6 +105,8 @@ struct OverviewFlag {
     std::int32_t y_mm = 0;
     std::int32_t stand_x_mm = 0;
     std::int32_t stand_y_mm = 0;
+    /// The team the flag belongs to right now (flagTeam): an owned zone flag's owner, 0 for a
+    /// neutral one and the MERC flag.
     std::uint8_t team_id = 0;
     /// True iff the flag's phase is FlagPhase::k_home (position == stand).
     bool at_home = true;
@@ -158,13 +160,14 @@ struct OverviewSource {
 ///   for an explosion stamped after `now` -- kept as is, the drawer treats it as age 0; `kind =
 ///   weapon::projectile(source_weapon)`). One `OverviewFlag` per `source.flags` entry in order:
 ///   `x_mm`/`y_mm` from `position` x/y rounded to whole mm, `stand_x_mm`/ `stand_y_mm` from `stand`
-///   x/y likewise, `team_id` copied, `at_home = (phase == FlagPhase::k_home)`. Each vector is
-///   truncated to its cap (`k_overview_*_cap`) keeping the FIRST entries. Dead or spectating
-///   players have no PlayerState in any agents vector, so they never appear -- the caller does not
-///   filter. With `knowledge` non-null, an agent with `infoFor(*knowledge, agent)` = `{0, *}` is
-///   left out (it gets no row and does not count towards the cap), and one with quarters 1..3 gets
-///   `sparse = true`. Agents with nullopt info, flags, shots and blasts are unaffected; `sparse` is
-///   false with null knowledge. Beams: one OverviewBeam per
+///   x/y likewise, `team_id` the team the flag belongs to right now (flagTeam): an owned zone
+///   flag's owner, 0 for a neutral one and the MERC flag, `at_home = (phase == FlagPhase::k_home)`.
+///   Each vector is truncated to its cap (`k_overview_*_cap`) keeping the FIRST entries. Dead or
+///   spectating players have no PlayerState in any agents vector, so they never appear -- the
+///   caller does not filter. With `knowledge` non-null, an agent with `infoFor(*knowledge, agent)`
+///   = `{0, *}` is left out (it gets no row and does not count towards the cap), and one with
+///   quarters 1..3 gets `sparse = true`. Agents with nullopt info, flags, shots and blasts are
+///   unaffected; `sparse` is false with null knowledge. Beams: one OverviewBeam per
 ///   `roundBeams(projectiles, ended_rounds)` entry, in its order (live beam-kind projectiles with
 ///   start = `spawn.origin`, end = position; then ended beam-kind rounds no live projectile
 ///   emitted, start = muzzle, end = end_position), age_ns = toNanos(now) - toNanos(spawn_tick).

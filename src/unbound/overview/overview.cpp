@@ -11,6 +11,7 @@
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/game/knowledge.hpp"
 #include "unbound/kinematics/explosion.hpp"
+#include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/projectile.hpp"
 
@@ -110,7 +111,7 @@ OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& ma
         out.y_mm = static_cast<std::int32_t>(toMillimeters(flag.live.position.y));
         out.stand_x_mm = static_cast<std::int32_t>(toMillimeters(flag.spawn.stand.x));
         out.stand_y_mm = static_cast<std::int32_t>(toMillimeters(flag.spawn.stand.y));
-        out.team_id = flag.spawn.team_id;
+        out.team_id = flagTeam(flag);
         out.at_home = flag.live.phase == FlagPhase::k_home;
         frame.flags.push_back(out);
         if (frame.flags.size() >= k_overview_flag_cap) break;

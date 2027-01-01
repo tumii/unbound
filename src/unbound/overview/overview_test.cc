@@ -340,6 +340,32 @@ TEST(BuildOverviewFrameTest, CarriedFlagReportsNotAtHomeAndBothPositions) {
     EXPECT_EQ(frame.flags[0].stand_y_mm, 2000);
 }
 
+TEST(BuildOverviewFrameTest, AFlagsTeamIsTheTeamItBelongsToRightNow) {
+    auto const owned_by = [](FlagState flag, std::int32_t zone_index, std::uint8_t owner) {
+        flag.spawn.zone_index = zone_index;
+        flag.live.owner_team = owner;
+        return flag;
+    };
+    std::vector<FlagState> const flags = {
+        owned_by(makeFlagHome(0, 0, 0), 0, 0),
+        owned_by(makeFlagHome(0, 0, 0), 1, 1),
+        owned_by(makeFlagCarried(0, 0, 0, 300, 400), 2, 2),
+        makeFlagHome(0, 0, 0),
+        makeFlagHome(1, 0, 0),
+        makeFlagCarried(2, 0, 0, 300, 400),
+    };
+    OverviewSource source;
+    source.flags = flags;
+    OverviewFrame const frame = buildOverviewFrame(source, makeFlatMap());
+    ASSERT_EQ(frame.flags.size(), flags.size());
+    EXPECT_EQ(frame.flags[0].team_id, 0) << "a neutral zone's flag";
+    EXPECT_EQ(frame.flags[1].team_id, 1) << "a zone flag team 1 owns";
+    EXPECT_EQ(frame.flags[2].team_id, 2) << "a carried zone flag team 2 owns";
+    EXPECT_EQ(frame.flags[3].team_id, 0) << "the MERC flag";
+    EXPECT_EQ(frame.flags[4].team_id, 1) << "a team flag";
+    EXPECT_EQ(frame.flags[5].team_id, 2) << "a carried team flag";
+}
+
 TEST(BuildOverviewFrameTest, NineFlagsKeepsTheFirstEight) {
     GameMap const map = makeFlatMap();
     std::vector<FlagState> flags;

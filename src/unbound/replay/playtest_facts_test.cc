@@ -83,13 +83,15 @@ struct Scene {
         matchEvent(t, e);
     }
     void flagEvent(std::int64_t t, MatchEventKind kind, std::uint64_t subject, std::uint8_t team,
-                   std::uint8_t detail, std::int32_t value = 0) {
+                   std::uint8_t detail, std::int32_t value = 0,
+                   std::int32_t zone_index = k_flag_no_zone) {
         MatchEventData e;
         e.kind = kind;
         e.subject_agent = subject;
         e.winner_team = team;
         e.detail = detail;
         e.value = value;
+        e.zone_index = zone_index;
         matchEvent(t, e);
     }
     void gameEvent(std::int64_t t, NetEventKind kind, weapon::WeaponType w) {
@@ -437,6 +439,114 @@ TEST(FindPlaytestFactsTest, ACatchTooSoonForASampleIsAPass) {
     PlaytestFacts const f = s.facts();
     ASSERT_EQ(f.passes.size(), 1u);
     EXPECT_EQ(f.passes[0].catch_ms, catch_ns / k_ms);
+}
+
+// ---------------------------------------------------------------- findPlaytestFacts: zone flags
+
+// The flag of zone 0, owned by `owner`.
+FlagState zoneFlagOf(std::uint8_t owner, FlagPhase phase) {
+    FlagState f = flagOf(0, phase);
+    f.spawn.zone_index = 0;
+    f.live.owner_team = owner;
+    return f;
+}
+
+FlagPhase flyingFromThrowToCatch(std::int64_t t) {
+    return t >= k_throw_ns && t < k_catch_ns ? FlagPhase::k_flying : FlagPhase::k_carried;
+}
+
+TEST(FindPlaytestFactsTest, EventsOfAZoneFlagOfTheSameTeamBetweenThrowAndCatchLeaveThePass) {
+    struct Case {
+        MatchEventKind kind;
+        std::uint8_t detail;
+    };
+    std::int64_t const mid = k_throw_ns + (2 * k_pass_sample_ms * k_ms);
+    for (Case const c :
+         {Case{MatchEventKind::k_flag_taken, 0}, Case{MatchEventKind::k_flag_taken, 1},
+          Case{MatchEventKind::k_flag_taken, 2}, Case{MatchEventKind::k_flag_dropped, 0},
+          Case{MatchEventKind::k_flag_dropped, 1}, Case{MatchEventKind::k_flag_returned, 0},
+          Case{MatchEventKind::k_flag_captured, 0}}) {
+        SCOPED_TRACE(::testing::Message()
+                     << "kind " << static_cast<int>(c.kind) << " detail " << int{c.detail});
+        Scene s;
+        s.flags_at = [](std::int64_t t) {
+            return std::vector<FlagState>{zoneFlagOf(1, FlagPhase::k_carried),
+                                          flagOf(1, flyingFromThrowToCatch(t))};
+        };
+        throwAndCatch(s, 1, 2, 1, k_throw_ns, k_catch_ns);
+        s.flagEvent(mid, c.kind, 3, 1, c.detail, 0, 0);
+        PlaytestFacts const f = s.facts();
+        ASSERT_EQ(f.passes.size(), 1u);
+        EXPECT_EQ(f.passes[0], (PassFact{k_throw_ns / k_ms, k_catch_ns / k_ms, "#1", "#2"}));
+    }
+}
+
+TEST(FindPlaytestFactsTest, AThrownAndCaughtZoneFlagIsNoPass) {
+    for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{1}}) {
+        SCOPED_TRACE(int{owner});
+        Scene s;
+        // The owner's own flag flies too, so the samples alone would not refuse the pass.
+        s.flags_at = [owner](std::int64_t t) {
+            return std::vector<FlagState>{zoneFlagOf(owner, flyingFromThrowToCatch(t)),
+                                          flagOf(owner, flyingFromThrowToCatch(t))};
+        };
+        s.flagEvent(k_throw_ns, MatchEventKind::k_flag_dropped, 1, owner, 1, 0, 0);
+        s.flagEvent(k_catch_ns, MatchEventKind::k_flag_taken, 2, owner, 2, 0, 0);
+        EXPECT_TRUE(s.facts().passes.empty());
+    }
+}
+
+TEST(FindPlaytestFactsTest, AZoneFlagsThrowOrCatchDoesNotPairWithATeamFlags) {
+    for (bool const zone_thrown : {true, false}) {
+        SCOPED_TRACE(zone_thrown ? "zone flag thrown" : "zone flag caught");
+        Scene s;
+        s.flags_at = flyingBetween(k_throw_ns, k_catch_ns);
+        s.flagEvent(k_throw_ns, MatchEventKind::k_flag_dropped, 1, 1, 1, 0,
+                    zone_thrown ? 0 : k_flag_no_zone);
+        s.flagEvent(k_catch_ns, MatchEventKind::k_flag_taken, 2, 1, 2, 0,
+                    zone_thrown ? k_flag_no_zone : 0);
+        EXPECT_TRUE(s.facts().passes.empty());
+    }
+}
+
+TEST(FindPlaytestFactsTest, AZoneFlagsStandGrabCountsAsAGrab) {
+    Scene s;
+    s.flagEvent(2 * k_s, MatchEventKind::k_flag_taken, 1, 2, 0, 64'100, 0);
+    s.flagEvent(3 * k_s, MatchEventKind::k_flag_taken, 2, 2, 1, 500, 0);
+    PlaytestFacts const f = s.facts();
+    ASSERT_EQ(f.grabs.size(), 1u) << "a ground pickup is none";
+    EXPECT_EQ(f.grabs[0], (GrabFact{2000, "#1", 64'100}));
+}
+
+// The MERC flag and a zone's flag share spawn.team_id 0.
+TEST(FindPlaytestFactsTest, AMercFlagsPassIsJudgedByTheMercFlagWithAZoneFlagListedFirst) {
+    struct Case {
+        char const* name;
+        bool zone_flies;
+        bool merc_flies;
+        std::size_t passes;
+    };
+    for (Case const c : {Case{"only the MERC flag flies", false, true, 1},
+                         Case{"only the zone flag flies", true, false, 0}}) {
+        SCOPED_TRACE(c.name);
+        Scene s;
+        s.flags_at = [c](std::int64_t t) {
+            FlagPhase const flying = flyingFromThrowToCatch(t);
+            return std::vector<FlagState>{zoneFlagOf(0, c.zone_flies ? flying : FlagPhase::k_home),
+                                          flagOf(0, c.merc_flies ? flying : FlagPhase::k_dropped)};
+        };
+        throwAndCatch(s, 1, 2, 0, k_throw_ns, k_catch_ns);
+        EXPECT_EQ(s.facts().passes.size(), c.passes);
+    }
+}
+
+TEST(FindPlaytestFactsTest, AZoneFlagIsNotTheFlagOfASampleWithoutOne) {
+    Scene s;
+    s.flags_at = [](std::int64_t t) {
+        return std::vector<FlagState>{zoneFlagOf(0, flyingFromThrowToCatch(t))};
+    };
+    throwAndCatch(s, 1, 2, 0, k_throw_ns, k_catch_ns);
+    EXPECT_TRUE(s.facts().passes.empty());
 }
 
 // ---------------------------------------------------------------- findPlaytestFacts: fires

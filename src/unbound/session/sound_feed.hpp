@@ -283,9 +283,9 @@ struct OwnStepCues {
 /// \brief The flag cue of `event` for a listener on `listener_team`: k_flag_taken ->
 ///   k_flag_alarm when event.detail == 0 (taken from the stand), listener_team is a numbered
 ///   team (1..k_max_teams, world/team_palette.hpp isNumberedTeam) and listener_team ==
-///   event.winner_team (the flag's own team); every other k_flag_taken -> k_flag_grab;
-///   k_flag_dropped -> k_flag_drop (dropped or thrown); k_flag_captured -> k_flag_capture; every
-///   other kind -> nullopt. Pure.
+///   event.winner_team (the flag's own team, for a zone's flag the zone's owner); every other
+///   k_flag_taken -> k_flag_grab; k_flag_dropped -> k_flag_drop (dropped or thrown);
+///   k_flag_captured -> k_flag_capture; every other kind -> nullopt. Pure.
 /// \detail MERC (0), the spectator sentinel and any team above k_max_teams never hear the alarm.
 [[nodiscard]] std::optional<SoundKind> flagCueFor(MatchEventData const& event,
                                                   std::uint8_t listener_team);

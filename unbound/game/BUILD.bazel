@@ -600,6 +600,7 @@ cc_library(
 cc_library(
     name = "match_event",
     hdrs = ["match_event.hpp"],
+    deps = [":flag"],
 )
 
 cc_test(
