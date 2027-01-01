@@ -15,6 +15,7 @@ void noteTeamRequest(TeamMemory& memory, TeamRequestData const& sent, bool forfe
     if (!forfeit) memory.held = sent;
 }
 
+// ISSUE 27-01-01-02 a late answer to an auto pick replaces a newer choice
 void noteTeamAssigned(TeamMemory& memory, std::uint8_t team) {
     if (team == k_spectator_team) {
         memory.held = TeamRequestData{.kind = TeamRequestKind::k_spectate};

@@ -32,6 +32,8 @@ namespace unbound {
 ///   `initial_state`'s own (possibly cleared) arm slot is never read. Pure.
 [[nodiscard]] SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped);
 
+/// \todo ISSUE 27-01-01-03 Rejoin leftovers: an untested map-wait case, two texts about recorded
+/// batches
 /// \todo ISSUE 26-11-11-02 A client reconnect publishing an empty poll is untested
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.

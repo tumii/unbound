@@ -1,6 +1,6 @@
 # Unattended run, from 2027-01-01
 
-Next: D4, O4
+Next: D6, O4
 
 The developer went unattended after the spawn marker merge. His words: coordinate with the capture zones planner for new plans (tell it when parts of its runway merged), and with the visual fidelity session when a calm machine is needed; he hopes no large smoke run is needed soon.
 
@@ -9,6 +9,8 @@ The developer went unattended after the spawn marker merge. His words: coordinat
 - D1 The order stays: `PLAN-rejoin-keeps-team`, `PLAN-missing-server-map`, then `feature/capture-zones` from piece 1 on.
 - D2 No local smoke run after the three small network plans, although one was announced. The capture zones branch runs the full gate in the cloud at its end, with `main` merged in, and covers them. Until then these merges have no smoke coverage; each entry below says so.
 - D3 One building worktree at a time, agreed with the visual fidelity session: 2 jobs and 2500 MB for actions until it frees the full 7 GB again, threads 6,7,14,15, and no new build below 5000 MB available. The kernel's OOM killer had ended two of its renders in this night, and my Bazel server on `main` was stopped twice for a reason not found.
+- D4 Rejoin plan, beyond its design: a restarted host counts its mode changes from 0, which the client took for a mode change when `/mode` had been used before; a returning spectator then landed in the join funnel. Fixed on the same branch: the first match state after such a reconnect is a mode change only when the mode itself differs. This needs a signed baseline in `session/delayed_spool` too, and match states that arrive before the reconnect's Welcome are shown but not counted. Accepted: a `/mode` to the same mode during the outage goes unnoticed by such a client.
+- D5 A defect older than the rejoin plan is fixed on its branch: everything that arrived in one batch behind the server's Welcome (match state, roster, spectators, markers) was dropped by the client's handshake, so a fresh join showed no game mode for up to 2 s and missed a `/mode` in that time. The main loop now gets those datagrams.
 
 ## Open points for the developer
 
@@ -24,3 +26,10 @@ A player that starts to spectate outside a ladder mode frees its spawn spot at o
 MERGED 8b5162d87; unit stage green (1218 tests pass), the other three gates green. No smoke coverage (D2).
 Checklist: STATUS and status files unchanged (reservations are described in the header only); issues touched (26-12-31-02 closed, 27-01-01-01 filed); PLAYTEST unchanged (875 open, 0 added, 0 retired); KEYS, MAP unchanged; plan, worktree and branch removed.
 Runs: coder_low 35 + 12 calls, 35 + 7 min; tester 31 + 4, 6 + 2 min; reviewer_low 13, 2 min; 5 files.
+
+### Rejoin keeps team
+
+After a host restart, a changed address or a long outage the client repeats its last team, role or spectate choice by itself. Two older defects are fixed with it (D4, D5), and a join no longer hangs when the map changes during the handshake (26-12-22-25, test fails without the fix). One fix round.
+MERGED c3aeea3b9; gates: pending. No smoke coverage (D2).
+Checklist: STATUS unchanged (its summary holds); status/network.md touched (rejoin bullet); issues touched (26-12-31-01 and 26-12-22-25 closed, 27-01-01-02 and -03 filed); PLAYTEST touched (P-NET-07 extended, 875 open, 0 added, 0 retired); KEYS unchanged; MAP touched (`team_memory`); plan, worktree and branch removed.
+Runs: coder 30 + 11 calls, 34 + 8 min; tester 67 + 23, 30 + 11 min; reviewer 24 + 14, 3 + 1 min; 17 files.
