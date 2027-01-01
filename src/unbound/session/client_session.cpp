@@ -1465,10 +1465,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // This message IS the reservation announcement: a reserve_only request (the
             // M-while-alive re-pick) still sends it, updating the marker without touching the
             // body. last_spawn_request is updated unconditionally, reserve_only included -- a
-            // promotion replaying it (below) must use the player's LATEST pick, matching
+            // promotion replaying it (below) must use the player's LATEST pick. Unlike
             // GameHost::respawnLocal's own m_local_last_spawn_request and a joiner's
-            // Joiner::last_spawn_request (game_host.cpp's k_spawn_request handler), both
-            // themselves unconditional.
+            // Joiner::last_spawn_request, which a request for a lost spot (spawnSpotLost) clears,
+            // this keeps such a pick.
             if (std::optional<RespawnRequest> const respawn = respawn_cursor.take(respawn_buffer)) {
                 bool const clamped = !announced_constraint || announced_constraint->clamped();
                 SpawnRequestData const request = spawnRequestFor(*respawn, clamped);

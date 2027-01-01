@@ -78,10 +78,11 @@ namespace unbound {
 ///   the announced one is clamped: the loadout, arm slot included, comes from `respawn.loadout`,
 ///   never from `respawn.initial_state`, so the joiner's agent on the host carries the picked arm
 ///   weapon. Every `RespawnRequest` updates this client's own promotion-replay memory
-///   unconditionally, `reserve_only` included -- matching `GameHost::respawnLocal`'s
-///   `m_local_last_spawn_request` and a joiner's `Joiner::last_spawn_request` (both themselves
-///   unconditional), so a promotion landing right after an M-while-alive re-pick replays the LATEST
-///   pick, never a stale pre-re-pick one; the replayed request never asks for `hold_until_release`.
+///   unconditionally, `reserve_only` included, so a promotion landing right after an
+///   M-while-alive re-pick replays the LATEST pick, never a stale pre-re-pick one. Unlike
+///   `GameHost::respawnLocal`'s `m_local_last_spawn_request` and a joiner's
+///   `Joiner::last_spawn_request`, which a request for a lost spot (spawnSpotLost) clears, it
+///   keeps such a pick. The replayed request never asks for `hold_until_release`.
 ///   A non-reserve k_spawn_request arms the spawn retry (session/spawn_retry.hpp), which re-sends
 ///   it while no k_welcome answered it; a death sends no k_spawn_request (the host answers it on
 ///   its own). A k_respawn_refused is decoded (its reason is not published), adds one to the

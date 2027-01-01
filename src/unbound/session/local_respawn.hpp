@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <optional>
 
 #include "src/unbound/rules/spawn_gate.hpp"
@@ -35,5 +36,21 @@ namespace unbound::app {
                                                           RespawnRequest const& respawn,
                                                           MovementConstraint const& constraint,
                                                           NanosecondI64 spawn_hold);
+
+/// \brief What the current zone owners took from local play's ego.
+enum class LocalSpawnLoss : std::uint8_t {
+    k_none,       ///< nothing
+    k_request,    ///< only the remembered request's spot
+    k_held_body,  ///< the body in its spawn hold (whether or not the request's spot is lost too)
+};
+
+/// \brief Judges the ego's body and `last_respawn` with spawnSpotLost under server.map(),
+///   server.teamOf(k_ego_agent_id) and server.zoneOwners().
+/// \detail k_held_body when the ego has a body with `vitals.spawn_hold_remaining_ns > 0` whose
+///   position is lost; else k_request when `last_respawn` is set and the position of its
+///   initial_state is lost; else k_none. Positions are judged in whole mm. Changes nothing.
+/// \pre Between ticks.
+[[nodiscard]] LocalSpawnLoss localSpawnLoss(GameServer const& server,
+                                            std::optional<RespawnRequest> const& last_respawn);
 
 }  // namespace unbound::app

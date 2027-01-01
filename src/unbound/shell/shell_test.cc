@@ -756,6 +756,56 @@ TEST_F(StepShellTest, SmokeRefusedDeathOpensTheSpawnScreenAndAPickRespawns) {
     EXPECT_TRUE(pick.requests.respawn.has_value()) << "a spot pick respawns as normal";
 }
 
+// teamFloor with a flag zone in the middle and a spawn zone linked to it; the ego of team 1 in play
+// with its spot there.
+class LostSpotShellTest : public StepShellTest {
+   protected:
+    LostSpotShellTest() {
+        SpawnZone linked;
+        linked.footprint.radius_mm = 1000.0;
+        linked.zone_index = 0;
+        MapZone zone;
+        zone.kind = MapZoneKind::k_flag;
+        zone.footprint = linked.footprint;
+        m_map.zones = {zone};
+        m_map.spawn_zones.push_back(linked);
+    }
+    static std::shared_ptr<SessionView> ownedView(bool has_body, std::uint8_t owner) {
+        auto v = view(has_body);
+        v->local.server_team = 1;
+        v->match.zone_owners = {owner};
+        return v;
+    }
+    void playWithASpotInTheZone() {
+        pickAndSpawn();
+        for (int i = 0; i < 3; ++i) frame(ownedView(true, 1));
+        m_state.funnel.remembered_spawn = Slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+        frame(ownedView(true, 1));
+        ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+        ASSERT_TRUE(m_state.funnel.remembered_spawn.has_value()) << "its team still owns the zone";
+    }
+};
+
+TEST_F(LostSpotShellTest, TheFrameThatShowsTheZoneLostForgetsTheSpotWhileThePlayerLives) {
+    ASSERT_NO_FATAL_FAILURE(playWithASpotInTheZone());
+    ShellOutputs const out = frame(ownedView(true, 2));
+    EXPECT_FALSE(m_state.funnel.remembered_spawn.has_value());
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing) << "nothing interrupts play";
+    EXPECT_FALSE(out.requests.respawn.has_value());
+    EXPECT_FALSE(out.requests.suicide.has_value());
+}
+
+TEST_F(LostSpotShellTest, ARefusalWithTheZoneLostOpensTheSpawnScreenWithoutASpot) {
+    ASSERT_NO_FATAL_FAILURE(playWithASpotInTheZone());
+    auto withdrawn = ownedView(false, 2);
+    withdrawn->local.respawn_refusals = 1;
+    ShellOutputs const out = frame(withdrawn);
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_FALSE(m_state.funnel.remembered_spawn.has_value());
+    EXPECT_FALSE(m_state.funnel.reopen_with_spot);
+    EXPECT_FALSE(out.requests.respawn.has_value());
+}
+
 // A crater death the server answers with a body held at the pick: the shell publishes nothing,
 // the death cam runs, K latches the release, which fires once the body is release-ready; a later
 // refusal of a further respawn opens the spawn screen.

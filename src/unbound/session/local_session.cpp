@@ -26,6 +26,7 @@
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
+#include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -260,7 +261,7 @@ void runPhysicsThread(
     ui::DuelSpawnIntent spawn_intent;
     std::optional<PlayerState> last_spawn_state;
     // The last spawn request served to respawnLocalEgo: a death of the ego is answered with it,
-    // held until release.
+    // held until release. Unset again once its spot is lost (spawnSpotLost).
     std::optional<RespawnRequest> last_respawn;
 
     // Only constructed in networked mode; sit empty otherwise.
@@ -344,7 +345,8 @@ void runPhysicsThread(
                         nowNs(), &chat_ring, &session_view);
     };
     // Serves `request` for the ego: a body takes over the constraint like any served request; a
-    // refusal, or no body left by resetAgent's silent gates, says so in chat and counts.
+    // refusal, or no body left by resetAgent's silent gates, says so in chat and counts. Returns
+    // whether the ego was served.
     auto const serve_ego_respawn = [&](RespawnRequest const& request) {
         MovementConstraint const constraint =
             session_constraint.clamped() ? clampedTo(request.slice) : freeHeading();
@@ -357,9 +359,40 @@ void runPhysicsThread(
         } else {
             session_constraint = constraint;
             if (networked) client->setConstraintOverride(session_constraint);
-            return;
+            return true;
         }
         session_view.setRespawnRefusals(++respawn_refusals);
+        return false;
+    };
+    // Forgets the last served request for its lost spot and says so in chat.
+    auto const forget_lost_spot = [&] {
+        last_respawn.reset();
+        local_server_line(std::string(k_spawn_spot_lost_line));
+    };
+    // Drops what the zone owners of the tick just stepped took from the ego, before its death is
+    // answered. Going live out of a lost zone re-places the held body in the nearest zone that
+    // serves the team, with the kind of hold it had; any other held body there leaves the world,
+    // and so does one whose re-placing is refused (the refusal is counted already).
+    auto const answer_lost_spawn = [&](MatchPhase phase_before) {
+        if (tutorial.director != nullptr) return;
+        app::LocalSpawnLoss const loss = app::localSpawnLoss(server, last_respawn);
+        if (loss == app::LocalSpawnLoss::k_none) return;
+        if (loss == app::LocalSpawnLoss::k_held_body) {
+            bool const went_live =
+                phase_before == MatchPhase::k_warmup && server.match().phase == MatchPhase::k_live;
+            if (went_live && last_respawn) {
+                RespawnRequest again = *last_respawn;
+                again.hold_until_release =
+                    std::ranges::any_of(server.state().agents, [](PlayerState const& agent) {
+                        return agent.spawn.agent_id == k_ego_agent_id &&
+                               agent.spawn.hold_until_release;
+                    });
+                if (!serve_ego_respawn(again)) server.withdrawHeldBody(k_ego_agent_id);
+            } else if (server.withdrawHeldBody(k_ego_agent_id)) {
+                session_view.setRespawnRefusals(++respawn_refusals);
+            }
+        }
+        forget_lost_spot();
     };
     // Answers a death of the ego in the tick just stepped, before anything reads the tick: the
     // last served request again, held until release, or a counted refusal without one. The
@@ -379,7 +412,8 @@ void runPhysicsThread(
         serve_ego_respawn(again);
     };
     // Answers a slice-wars round end that left the ego bodiless, right after the death answer:
-    // the last served request again, held until release; nothing before any request was served.
+    // the last served request again, held until release; nothing while no request is
+    // remembered (none served yet, or its spot was lost).
     // ISSUE 26-12-20-14 local play never fills the ladder, so this never fires today.
     auto const answer_ego_round_end = [&] {
         if (tutorial.director != nullptr || session_team == k_spectator_team) return;
@@ -495,6 +529,13 @@ void runPhysicsThread(
                     static_cast<double>(toMillimeters(respawn->initial_state.live.body.position.y)),
                     respawn->loadout);
             } else if (session_team == k_spectator_team || respawn->reserve_only) {
+            } else if (spawnSpotLost(server.map(), session_team, server.zoneOwners(),
+                                     static_cast<double>(toMillimeters(
+                                         respawn->initial_state.live.body.position.x)),
+                                     static_cast<double>(toMillimeters(
+                                         respawn->initial_state.live.body.position.y)))) {
+                forget_lost_spot();
+                session_view.setRespawnRefusals(++respawn_refusals);
             } else {
                 last_spawn_state = respawn->initial_state;  // what a promotion respawns us at
                 last_respawn = *respawn;
@@ -705,11 +746,13 @@ void runPhysicsThread(
                 }
                 if (!message.actions.empty()) server.queueActions(k_ego_agent_id, message.actions);
             }
+            MatchPhase const phase_before = server.match().phase;
             {
                 profile::Scope const server_tick_scope("session.server_tick");
                 server.tick(&step_timing);
                 app::recordStepTiming(step_timing);
             }
+            answer_lost_spawn(phase_before);
             answer_ego_death();
             answer_ego_round_end();
             // Verdicts on the ego's actions reach the predicting client directly (no simulated
@@ -733,11 +776,13 @@ void runPhysicsThread(
             // Host renders authoritative directly: no channel, no prediction.
             server.setInput(k_ego_agent_id, ego_input);
             std::vector<AgentDebugSample> server_debug;
+            MatchPhase const phase_before = server.match().phase;
             {
                 profile::Scope const server_tick_scope("session.server_tick");
                 server.tick(&step_timing, &server_debug);
                 app::recordStepTiming(step_timing);
             }
+            answer_lost_spawn(phase_before);
             answer_ego_death();
             answer_ego_round_end();
             session_view.observeRounds(server.state());

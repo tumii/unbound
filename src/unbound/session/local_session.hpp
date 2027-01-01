@@ -58,21 +58,40 @@ namespace unbound {
 ///   else reads that tick, a tick whose deaths name the ego while it has no body is answered
 ///   by re-serving the last RespawnRequest served to app::respawnLocalEgo with
 ///   `hold_until_release` forced true. The remembered request is kept unchanged (also across
-///   `/map` and `/restart`); app::respawnLocalEgo's selectSpawn decides where the body goes: at
-///   the pick it carries the hold of the request's `initial_state` (the shell stamps it with the
-///   session hold; a pick with hold 0 gives a live body), at any other point a fresh state with
-///   the session hold. It is skipped while a tutorial runs and while the ego is on
-///   k_spectator_team.
+///   `/map` and `/restart`) until its spot is lost (spawnSpotLost); app::respawnLocalEgo's
+///   selectSpawn decides where the body goes: at the pick it carries the hold of the request's
+///   `initial_state` (the shell stamps it with the session hold; a pick with hold 0 gives a live
+///   body), at any other point a fresh state with the session hold. It is skipped while a tutorial
+///   runs and while the ego is on k_spectator_team.
+///   Lost spot: right after each `server.tick()` call, before the death respawn, and never while a
+///   tutorial runs, app::localSpawnLoss judges the ego by the tick's zone owners:
+///   - k_none: nothing.
+///   - k_request: the remembered request is forgotten and k_spawn_spot_lost_line posted; a body
+///     stays as it is.
+///   - k_held_body on a tick that went from k_warmup to k_live, with a remembered request: that
+///     request is served again with the body's own `hold_until_release`, which places the ego held
+///     in the nearest zone that serves its team; then the request is forgotten and the line
+///     posted. The lost spot counts no refusal. When serving it is refused (suit full), the held
+///     body leaves the world in the same tick, with the refusal's own line, the lost-spot line and
+///     the one refusal counted for the refused serve.
+///   - k_held_body otherwise: the body leaves the world (GameServer::withdrawHeldBody, no death),
+///     the request is forgotten, the line posted and one refusal counted.
+///   A taken RespawnRequest (no tutorial, no spectator, not reserve_only) whose point is
+///   spawnSpotLost is not served: the remembered request is forgotten, the line posted and one
+///   refusal counted; the ego's body and the state a duel promotion replays stay as they are.
+///   With the request forgotten, the next death counts a refusal with no line, like a death before
+///   any request, and a round end is skipped.
 ///   Round-end respawn: right after the death respawn of the same tick, when
-///   roundEndRespawnIds(server) names the ego and a request was served before, that request is
+///   roundEndRespawnIds(server) names the ego and a request is remembered, that request is
 ///   re-served with `hold_until_release` forced true. The skips (tutorial, k_spectator_team) and
-///   the refusal counting are the death respawn's. With no served request it is skipped, with no
-///   count. An ego the death respawn already re-bodied has a body and is not named.
+///   the refusal counting are the death respawn's. With no remembered request it is skipped, with
+///   no count. An ego the death respawn already re-bodied has a body and is not named.
 ///   Refusals, each adding one to the published `LocalPlayerView::respawn_refusals`
 ///   (SessionViewBuilder::setRespawnRefusals), for a served request, a death respawn and a
 ///   round-end respawn alike: a SpawnRefusal posts its refusal line; a request served without a
-///   refusal that leaves the ego without a body posts k_respawn_round_line; a death before any
-///   request was served counts with no line. The release of a held body follows the shell's
+///   refusal that leaves the ego without a body posts k_respawn_round_line; a lost spot posts
+///   k_spawn_spot_lost_line (see "Lost spot", which names the cases that count); a death with no
+///   remembered request counts with no line. The release of a held body follows the shell's
 ///   SpawnReleaseRequest; this thread states no bound of its own on when the released body is live.
 ///   `tutorial` (default `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every loop
 ///   iteration calls its `beforeTick` (after the constraint/team/suicide requests, before the ego

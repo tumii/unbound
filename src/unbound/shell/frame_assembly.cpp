@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -581,10 +582,11 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         if (!panels.map_active) overlays.spawn_zone_veil = ui::k_map_inactive_veil_alpha;
     }
     if (overlays.show_spawn_zones) {
+        std::span<std::uint8_t const> const zone_owners = zoneOwnersForMap(view, map);
         overlays.spawn_zone_effective_teams.reserve(map.spawn_zones.size());
         for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
             overlays.spawn_zone_effective_teams.push_back(
-                effectiveSpawnZoneTeam(map, view.match.zone_owners, i));
+                effectiveSpawnZoneTeam(map, zone_owners, i));
         }
     }
     overlays.spawn_markers = spawnMarkersOf(in, context, funnel, playing);

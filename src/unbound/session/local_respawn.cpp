@@ -2,6 +2,7 @@
 
 #include "src/unbound/session/local_respawn.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <span>
 #include <utility>
@@ -34,6 +35,23 @@ std::optional<SpawnRefusal> respawnLocalEgo(GameServer& server, RespawnRequest c
     spawn.spawn.hold_until_release = respawn.hold_until_release;
     server.resetAgent(k_ego_agent_id, std::move(spawn));
     return std::nullopt;
+}
+
+LocalSpawnLoss localSpawnLoss(GameServer const& server,
+                              std::optional<RespawnRequest> const& last_respawn) {
+    auto const lost = [&](PlayerState const& state) {
+        return spawnSpotLost(server.map(), server.teamOf(k_ego_agent_id), server.zoneOwners(),
+                             static_cast<double>(toMillimeters(state.live.body.position.x)),
+                             static_cast<double>(toMillimeters(state.live.body.position.y)));
+    };
+    bool const held_body_lost =
+        std::ranges::any_of(server.state().agents, [&](PlayerState const& agent) {
+            return agent.spawn.agent_id == k_ego_agent_id &&
+                   agent.live.vitals.spawn_hold_remaining_ns > 0 * ns && lost(agent);
+        });
+    if (held_body_lost) return LocalSpawnLoss::k_held_body;
+    if (last_respawn && lost(last_respawn->initial_state)) return LocalSpawnLoss::k_request;
+    return LocalSpawnLoss::k_none;
 }
 
 }  // namespace unbound::app

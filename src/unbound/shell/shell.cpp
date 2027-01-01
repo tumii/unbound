@@ -611,6 +611,7 @@ class Frame {
         }
 
         syncFunnelFromView(m_s.funnel, m_view);
+        forgetLostSpot(m_s.funnel, m_view, *m_in.map.map);
         if (m_s.routing.voice_menu.has_value() &&
             (!voiceMenuAllowed(
                  m_s.routing, m_frame_in,
