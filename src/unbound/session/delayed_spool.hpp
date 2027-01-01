@@ -120,13 +120,15 @@ class DelayedSpool {
     ///   poll, hit and rewind_first_tick stay empty. mode_changes is the larger of the last
     ///   published one (`live`'s on the first publish after a reset) and the streamed match state's
     ///   mode_changes - `mode_changes_baseline` (0 when that is negative), so it never falls
-    ///   between two resets. The session info, and so the map, is the stream's. Epochs: the first
-    ///   publish after a reset and after a new stream has a round_epoch and a world_epoch above
-    ///   `live`'s and above every one this spool published; a jump of the playout head, entering,
-    ///   moving in and leaving a rewind, and a drop of the oldest part raise round_epoch alone.
+    ///   between two resets. The baseline is below 0 when the host restarted and counts from 0
+    ///   again while `live` still counts the changes of the host before it. The session info, and
+    ///   so the map, is the stream's. Epochs: the first publish after a reset and after a new
+    ///   stream has a round_epoch and a world_epoch above `live`'s and above every one this spool
+    ///   published; a jump of the playout head, entering, moving in and leaving a rewind, and a
+    ///   drop of the oldest part raise round_epoch alone.
     /// \pre hasPicture(); the pointers are non-null; wall >= 0.
     void publish(SessionView const& live, std::optional<PlaybackCommand> const& command,
-                 std::uint32_t mode_changes_baseline, NanosecondI64 wall, std::int64_t now_ns,
+                 std::int64_t mode_changes_baseline, NanosecondI64 wall, std::int64_t now_ns,
                  SnapshotBuffer<SessionView>* out, SoundQueue* sounds, SoundSceneQueue* scenes);
 
     /// \brief The view last published (its epochs are what a live view must exceed).
@@ -144,9 +146,9 @@ class DelayedSpool {
     /// \brief Drops the oldest segments as feed() says once bytes() is over its bound.
     void dropOldest();
     /// \brief How many mode changes the match state shown at `position` counts since `baseline`;
-    ///   0 without one, and when it is older than the baseline.
+    ///   0 without one, and when it is older than the baseline (which may be below 0, see publish).
     [[nodiscard]] std::uint32_t streamedModeChanges(NanosecondI64 position,
-                                                    std::uint32_t baseline) const;
+                                                    std::int64_t baseline) const;
 
     DelayWorldDecoder m_decoder;
     std::optional<replay::ReplayReader> m_reader;

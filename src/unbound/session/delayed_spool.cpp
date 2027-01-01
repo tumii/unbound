@@ -166,12 +166,12 @@ void DelayedSpool::dropOldest() {
 }
 
 std::uint32_t DelayedSpool::streamedModeChanges(NanosecondI64 position,
-                                                std::uint32_t baseline) const {
+                                                std::int64_t baseline) const {
     for (std::vector<std::byte> const& datagram : m_reader->convergentAt(position)) {
         if (messageType(datagram) != MessageType::k_match_state) continue;
         try {
-            std::uint32_t const streamed = decodeMatchState(datagram).mode_changes;
-            return streamed > baseline ? streamed - baseline : 0;
+            std::int64_t const streamed = decodeMatchState(datagram).mode_changes;
+            return streamed > baseline ? static_cast<std::uint32_t>(streamed - baseline) : 0;
         } catch (std::exception const&) {
             return 0;
         }
@@ -180,7 +180,7 @@ std::uint32_t DelayedSpool::streamedModeChanges(NanosecondI64 position,
 }
 
 void DelayedSpool::publish(SessionView const& live, std::optional<PlaybackCommand> const& command,
-                           std::uint32_t mode_changes_baseline, NanosecondI64 wall,
+                           std::int64_t mode_changes_baseline, NanosecondI64 wall,
                            std::int64_t now_ns, SnapshotBuffer<SessionView>* out,
                            SoundQueue* sounds, SoundSceneQueue* scenes) {
     NanosecondI64 const start = m_reader->start();

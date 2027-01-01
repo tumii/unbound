@@ -309,7 +309,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::uint32_t forced_team_moves = 0;
     std::uint32_t mode_changes = 0;
     std::uint32_t respawn_refusals = 0;
-    std::optional<std::uint32_t> mode_changes_baseline;
+    // The host's count at which the published one is 0. Below 0 once a restarted host counts from 0
+    // again while changes of the host before it stay published.
+    std::optional<std::int64_t> mode_changes_baseline;
+    // Whether the next counted k_match_state renews the baseline: set by an adopted main-loop
+    // Welcome of another stream epoch without an agent id, cleared by that match state and by every
+    // adopted main-loop Welcome with an agent id.
+    bool renew_mode_changes_baseline = false;
+    // The mode of the last counted k_match_state; meaningful once the baseline is set.
+    ModeKind counted_mode = ModeKind::k_roam;
     // The server-announced session clamp (k_session_info). Snapshots never
     // carry the constraint, so this sticky value re-applies to the predicted
     // client after every (re)build and reconcile -- otherwise a deserialized
@@ -1040,6 +1048,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             std::printf("[net] spawned as agent %llu\n",
                                         static_cast<unsigned long long>(joiner_link.local_id));
                         }
+                        // Without an agent id a new stream may be a restarted host's, which counts
+                        // its mode changes from 0.
+                        if (joiner_link.local_id != k_unspawned_agent_id) {
+                            renew_mode_changes_baseline = false;
+                        } else if (joiner_link.stream_epoch != held_epoch) {
+                            renew_mode_changes_baseline = true;
+                        }
                         // A new stream without an agent id: the host holds no team for us, so the
                         // last choice goes out again, ahead of every later spawn request. The
                         // published team follows it as it does for a fresh pick without an id.
@@ -1124,19 +1139,30 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // what the team picker must offer from.
                         announced_match_state = decodeMatchState(datagram);
                         match_state_since_map = true;
-                        if (!mode_changes_baseline) {
-                            mode_changes_baseline = announced_match_state->mode_changes;
-                        }
-                        if (announced_match_state->mode_changes - *mode_changes_baseline !=
-                            mode_changes) {
-                            mode_changes =
-                                announced_match_state->mode_changes - *mode_changes_baseline;
-                            // A delayed picture gets to the change later (after its publish below).
-                            if (!delayed_spool.hasPicture()) watching_by_choice = false;
-                            session_view.setModeChanges(mode_changes);
-                            noteTeamModeChange(team_memory, announced_match_state->mode,
-                                               rulesFor(announced_match_state->mode).life,
-                                               announced_match_state->team_count);
+                        // While a Hello is unanswered the state may be a restarted host's that came
+                        // before its Welcome: shown, not counted.
+                        if (!awaitsHelloAnswer(joiner_link)) {
+                            std::int64_t const host_count = announced_match_state->mode_changes;
+                            if (!mode_changes_baseline) {
+                                mode_changes_baseline = host_count;
+                            } else if (renew_mode_changes_baseline) {
+                                bool const other_mode = announced_match_state->mode != counted_mode;
+                                mode_changes_baseline =
+                                    host_count - mode_changes - (other_mode ? 1 : 0);
+                            }
+                            renew_mode_changes_baseline = false;
+                            counted_mode = announced_match_state->mode;
+                            std::int64_t const counted = host_count - *mode_changes_baseline;
+                            if (counted > mode_changes) {
+                                mode_changes = static_cast<std::uint32_t>(counted);
+                                // A delayed picture gets to the change later (after its publish
+                                // below).
+                                if (!delayed_spool.hasPicture()) watching_by_choice = false;
+                                session_view.setModeChanges(mode_changes);
+                                noteTeamModeChange(team_memory, announced_match_state->mode,
+                                                   rulesFor(announced_match_state->mode).life,
+                                                   announced_match_state->team_count);
+                            }
                         }
                         // SessionInfo carries no team_count of its own (see adopt_session_info's
                         // own comment) -- update ONLY team_count, keeping the session info as-is.
@@ -1850,11 +1876,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // Nothing of a kill-cam or highlight runs over a delayed match: a request is used up.
             static_cast<void>(spool.killcam_cursor.take(killcam_requests));
             spool.gate.settle(false, spool.live_epoch_ns, sound_queue);
-            // Before the server's own count is known (no k_match_state yet) no change counts.
-            delayed_spool.publish(
-                session_view.current(), spool.playback_cursor.take(playback_commands),
-                mode_changes_baseline.value_or(std::numeric_limits<std::uint32_t>::max()), wall,
-                nowNs(), session_view_buffer, sound_queue, scene_queue);
+            // Before the server's own count is known (no counted k_match_state yet, or none since
+            // the baseline is due for renewal) no change counts.
+            std::int64_t const spool_baseline =
+                renew_mode_changes_baseline
+                    ? std::numeric_limits<std::int64_t>::max()
+                    : mode_changes_baseline.value_or(std::numeric_limits<std::int64_t>::max());
+            delayed_spool.publish(session_view.current(),
+                                  spool.playback_cursor.take(playback_commands), spool_baseline,
+                                  wall, nowNs(), session_view_buffer, sound_queue, scene_queue);
             std::uint32_t const shown = delayed_spool.view().local.mode_changes;
             if (shown != shown_mode_changes) watching_by_choice = false;
             shown_mode_changes = shown;

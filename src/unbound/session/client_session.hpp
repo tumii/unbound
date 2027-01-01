@@ -102,6 +102,15 @@ namespace unbound {
 ///   choice again on the new stream, before any later spawn request. So the first RespawnRequest
 ///   after the reconnect gets a body on the old team without a new TeamRequest. No body is asked
 ///   for by itself, and a k_welcome with an agent id repeats nothing.
+///   Mode changes: the first k_match_state sets the baseline, and the published `mode_changes` is
+///   how far the host's count has advanced past it; it never falls. A k_match_state received while
+///   the client awaits the k_welcome of its newest Hello (awaitsHelloAnswer: an outage, a re-Hello
+///   of a map wait) is shown but not counted. After an adopted main-loop k_welcome of another
+///   stream epoch with k_unspawned_agent_id the next k_match_state sets the baseline anew, since a
+///   restarted host counts from 0: the published `mode_changes` stays, or rises by one when the
+///   mode differs from the mode of the last counted k_match_state, which is then a mode change like
+///   any other. So a `/mode` to the same mode during that wait goes unnoticed. An adopted k_welcome
+///   with an agent id keeps the baseline, and ends a renewal no k_match_state has made yet.
 ///   Map change: every k_welcome names the map of its world (decodeWelcomeMapName); an adopted one,
 ///   the handshake's included, loads that map when it is not the loaded one and builds the client
 ///   on it, whatever k_session_info came before. So while there is a client the loaded map is the
