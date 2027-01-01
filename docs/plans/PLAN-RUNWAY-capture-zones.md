@@ -125,7 +125,7 @@ What the code already does, so no piece rebuilds it:
    `"outline_color": "team"` on a structure, resolved by the bake to the nearest spawn zone; map format version 3; editor; the three boxes of `ubdev_side_base`. Rebuilds nearly everything and bakes every map again.
 4e. **Team outlines drawn**: `Pair: normal`, needs 4c and 4d. State: merged, plan deleted.
    Marked structures take the live team colour of their base in 3D, the 3D map view and the 2D side view. Adds P-FUNNEL-46. Touches the renderers, as 4c.
-5. **Cleanup, maps and tools**: `PLAN-capture-zones-cleanup-maps.md`, `Pair: low`, needs 4e. State: ready; can run before `main` is merged in.
+5. **Cleanup, maps and tools**: `Pair: low`, needs 4e. State: merged, plan deleted.
    Bake errors for side bases that cannot work, the route runner, scene tools, the editor check.
 5b. **Cleanup, play**: `PLAN-capture-zones-cleanup.md`, `Pair: normal`, needs `main` merged into the branch (the developer runs that merge). State: ready.
    A lost pick after a mode change, the old map's zones after a map change, side bases hidden in team modes that cannot capture them. Names three issue files for the orchestrator to file.
@@ -133,32 +133,20 @@ What the code already does, so no piece rebuilds it:
 ## Branch state (orchestrator)
 
 - Forked from `main` at 7a2dc00e8; `main` last merged in: never.
-- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b, 3, 3b, 4, 4b, 4c, 4d and 4e (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage 1226 of 1226. Smoke has not run on any of it.
+- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b, 3, 3b, 4, 4b, 4c, 4d, 4e and 5 (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage 1226 of 1226. Smoke has not run on any of it.
 - Open issue files the branch filed: none.
 - Overlap with `feature/visual-fidelity-opus-5-6` (its session, 2026-12-31), for pieces 2 and 4: that branch has rebuilt the flag drawing and none of it is on `main`: new `flag_form.*` and `flag_cloth.*`, `flag_mesh.*` mostly rewritten, uploads in `suit_mesh_upload.*`, drawing in `renderer3d_impl.cpp`. Keep the owner-colour rule in one small function outside `flag_mesh.*`, so it can be put onto the new meshes. Open there now, best left alone: `entity_effects.*`, `entity_renderer.*`, `primitives.*`, `renderer.*`, `renderer3d_impl.cpp`, `ski_dish.*`. The orchestrator writes to that session before a piece that changes the flag's state or colour in the renderers starts.
 
 ## In flight (orchestrator)
 
-`PLAN-capture-zones-cleanup-maps.md`, coder in a worktree of its own (`git worktree list`), branched from this commit. `PLAN-capture-zones-cleanup.md` waits for the merge of `main`.
+None. `PLAN-capture-zones-cleanup.md` waits for the merge of `main`.
 
 ## Resume here (orchestrator)
 
-Order: the developer merges `main` in (below), best while no agent works here; `PLAN-capture-zones-cleanup-maps.md`, which can run before that merge; `PLAN-capture-zones-cleanup.md`, which needs it; then the branch end. The visual fidelity session (`free-12-21`) offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`). The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
+Order: the developer merges `main` in (below); `PLAN-capture-zones-cleanup.md`, whose brief also carries the leftovers "From piece 5"; then the branch end. The visual fidelity session (`free-12-21`) offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`). The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
 `main` is not merged in yet: the merge touches `.claude/skills`, which the sandbox protects, so the developer runs `git -C .claude/worktrees/capture-zones merge main`. Until then the branch's agent files still name the older smoke rule, so briefs state the test rule themselves: `bazel test --config=quiet //...` (cached), no smoke. Piece 2 overlaps `main` in `unbound/state/BUILD.bazel` only.
 
 ## Leftovers for the cleanup plan (orchestrator)
-
-From piece 1:
-- `map_compile_lib.cpp`, both `"zone"` parsers (spawn zone, objective): a value above the int32 range wraps without an error (4294967296 becomes zone 0). Fail before the cast, with one documented message.
-- A spawn zone with `"mirror": true` linked to a flag zone opens both halves of the map for one base, since zones and stands are never mirrored. Decide: reject it in the bake, or leave it (documented in `map_compile_lib.hpp`; no shipped map does it).
-- `map_flag_modes.hpp` lines 10-14: `one_flag` needs a team-0 stand that links no zone.
-- Tests: the whole message for a non-integer objective `zone`; a mirrored copy keeps its zone link and bake messages count in the baked list.
-- The uneven comment above `validateSpawnZones` in `map_compile_lib.cpp`.
-
-From piece 2:
-- `route/route_follow.cpp` `startRouteRun` seeds `initialFlags` unfiltered: a runner touching a linked stand grabs the zone flag and jumps to its return legs.
-- Scene viewer: event digest and expectations do not show `zone_index`.
-- Tests: two lines for the new fields in `WelcomeWorldHoldsOnlyTheRecipientTheFlagsAndTheHeadFields`; `AChangedZoneFlagOwnerReachesTheReceiverThroughADelta` sits in the wrong suite.
 
 From piece 2b:
 - Broken comment wraps: `match_stats.cpp` 135-137, `flag_denials.cpp` 62-64, `seededFlags` in `flag_presence.hpp`, `zoneOwners()` in `game_server.hpp`.
@@ -167,7 +155,6 @@ From piece 2b:
 
 From piece 3:
 - The sessions' promotion memory (`host_session.cpp` 297, 488-491; `client_session.cpp` 1475, 1495-1498) keeps a lost pick: after CTF changes to duel, a player who dies in warmup before picking again gets one chat line and one refusal per second until he picks. Clear it on a refusal for a lost spot, or on a mode or map change.
-- The bake accepts a two-team map whose only spawn zones belong to flag zones; its players are refused at go-live. Require a zone that serves each of teams 1 and 2 while the flag zones are neutral.
 - Decide: a delayed joiner with a pending team can learn a zone's live owner by sending `reserve_only` requests into it (`applySpawnRequest`). Accept it, or answer a delayed joiner without the line.
 - `game_host.hpp`: "Delayed joiner" does not name the lost-spot answer among the live ones; "Lost spot" says nothing of a joiner without a pending team (team 0), nor that a request moved into the zone by `selectSpawn` stays on record; the uneven wrap before "Lost spot".
 - Test: `withdrawHeldBody` keeps the uid.
@@ -181,30 +168,29 @@ From piece 3b:
 
 
 From piece 4:
-- `net/messages.hpp` `encodeMatchEvent`: name the legal range of `zone_index` (-1 to 254); the bake has no limit on the number of zones, and a flag event of a zone past 254 would be dropped by every reader.
 - Recordings and builds of this branch from before piece 4 (snapshot format 91 already) open, but lose their match events without a message. Nothing to fix; keep no such recordings.
 
 From piece 4b:
 - After a map change an event line still on screen (up to 15 s, an announcement 2.5 s) looks its zone up in the new map, so "[SIDE BASE FLAG]" can turn into another zone's name: `shell.cpp`, the `announcementsFrom` and `eventLogFrom` calls. Neither the host, local nor client session empties `match_event_ring` on a map change.
-- A cap on the length of a zone name in the bake (the plan's own follow-up).
 
 From piece 4c:
-- `tools/scene_replay` refuses `--flag-ahead` but silently ignores `--zone-owner`: add it to `firstStagingOption` (`scene_replay_args.cpp` 46), the header's list and the test.
 - Decide: in a team mode other than CTF a map with a flag zone keeps it neutral all match, so players see a grey side base nobody can take. Hide it there, or leave it.
 - At the join with the visual fidelity branch: `addFlag` needs two teams, `flagTeam(flag)` for the colours and `flag.spawn.team_id` for the faction (mesh, glow, skin); the marker's colour read must end up as `flagTeam`, too. An owned side base flag is hard to tell from that team's home flag beyond about 10 m (same cloth, only the pole differs): the rebuilt MERC flag should be known by its outline alone. Shoot both from 60 m after the join (P-FUNNEL-46 names that distance).
 - Seen in the pictures, older than this branch: the red CAPTURE marker is dim on a night sky (about 2.9:1), and a carrier's nameplate is hard to read on the bright cloth (ISSUE 26-12-17-03 is near it).
-
-From piece 4d:
-- `transformMapOrientation`'s Doxygen does not say that it keeps the order of structures and spawn zones, on which the baked index depends (the code does).
-- The layout comment at the top of `world/map_data.cpp` leaves out each layer's `fade_color`, `fade_start_mm` and `fade_full_mm`.
-- A bad outline value in a feature block ("Team") is refused with a message that offers "team", which is refused there, too.
-- The editor's checkbox was never seen in a browser: a check in `maps/tools/editor_check/check.py` (drives Chromium) for showing it, hiding the colour field and undo, or a playtest step.
 
 From piece 4e:
 - Two maps with the same number of spawn zones: after a map change a joined client uses the old map's zone owners until the new map's match state arrives, now also for the outlines (`client_session.cpp` 529, `announced_match_state`; `zoneOwnersForMap` only compares the count).
 - `render/team_outline.cpp` divides by 255 by hand; `toFloat(Color)` exists.
 - At the join with the visual fidelity branch: the team colour replaces the outline colour only, stays flat (not shaded, bloomed or thinned; teal has the least contrast), closes at 60 m, and shows even where the new look turns default outlines off; neutral stays clearly different from both teams; 3D, spawn screen and 2D agree. Reshoot `structure_team_outline_a_side_base.sh` and the 60 m shots (`generated/sv/capture-zones-4e/far.sh`) for all three owners.
 - If the 1 px line proves too weak in motion (P-FUNNEL-46): a heavier rim for marked structures only.
+
+From piece 5 (small, all for the coder of 5b):
+- `maps/tools/README.md`, the `zones` entry: it lists what a flag zone needs but not the newer rules: no `mirror` on its spawn zones, a spawn zone for teams 1 and 2 outside it, at most 255 zones, names of at most 32 bytes.
+- `map_compile_lib.hpp`, `ZonePlacement`: "Only an unbound (team 0) zone usually wants it" points at the mirrored case the bake refuses on a flag zone.
+- `map_compile_lib.hpp`, `parseManifest`, feature block paragraph: "in a feature block" twice in one sentence.
+- `tools/scene_viewer/scenes/trace_e_shock_drop.sh` line 8: a long comment line before a lone "# The".
+- For the planner: `k_max_zone_name_bytes` repeats the 32 of `k_max_callout_name_bytes` (`map_callout.hpp`).
+- Not run since the flag trace line got its last field: `tools/capture/advent/08/{coda,throw,flag}.sh` and `19/roles.sh`, whose expected lines were extended by reading.
 
 For the branch end: the event layout and the snapshot format changed on this branch, so after merging `main` a new row in `k_game_versions` is required. `git merge-tree` against `main` conflicts in `docs/STATUS.md` and `server/game_host.hpp`.
 
