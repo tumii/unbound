@@ -24,6 +24,7 @@
 #include "src/unbound/render/structure_outline_surface_frag.spv.h"
 #include "src/unbound/render/structure_vert.spv.h"
 #include "src/unbound/render/styled_region_wall_mesh.hpp"
+#include "src/unbound/render/team_outline.hpp"
 
 namespace unbound::render3d {
 
@@ -100,9 +101,11 @@ SDL_GPUTexture* createTargetTexture(SDL_GPUDevice* device, SDL_GPUTextureFormat 
 
 }  // namespace
 
-bool structureOutlinesWanted(std::span<StructureBatch const> batches, bool overview) {
-    return std::ranges::any_of(batches, [overview](StructureBatch const& b) {
-        return !b.feature && (overview || b.style.outline_color.a > 0.0f);
+bool structureOutlinesWanted(std::span<StructureBatch const> batches, bool overview,
+                             std::span<std::uint8_t const> spawn_zone_teams) {
+    return std::ranges::any_of(batches, [overview, spawn_zone_teams](StructureBatch const& b) {
+        return !b.feature && (overview || b.style.outline_color.a > 0.0f ||
+                              render::outlineTeam(b.style, spawn_zone_teams) != 0);
     });
 }
 
@@ -477,13 +480,15 @@ void StructureRenderer::renderOutlineSurfaces(SDL_GPUCommandBuffer* cmd, float c
                                               float camera_x_mm, float camera_y_mm,
                                               float camera_z_mm, bool overview,
                                               std::uint32_t width_px, std::uint32_t height_px,
-                                              DetailScale const& scale, bool cutaway) {
+                                              DetailScale const& scale, bool cutaway,
+                                              std::span<std::uint8_t const> spawn_zone_teams) {
     m_outline_ready = false;
     if (width_px == 0 || height_px == 0) return;
     bool const cut = cutaway && m_has_cutaway;
     std::vector<StructureBatch> const& runs = cut ? m_cutaway_draws : m_draws;
     std::vector<StructureBatch> const& wall_runs = cut ? m_cutaway_wall_draws : m_wall_draws;
-    if (!structureOutlinesWanted(runs, overview) && !structureOutlinesWanted(wall_runs, overview)) {
+    if (!structureOutlinesWanted(runs, overview, spawn_zone_teams) &&
+        !structureOutlinesWanted(wall_runs, overview, spawn_zone_teams)) {
         return;
     }
     if (!ensureOutlineTargets(width_px, height_px)) return;
@@ -561,7 +566,8 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
                                render::RubberPatchFragUniforms const& rubber,
                                render::LocalLightFragUniforms const& lights,
                                render::SceneLight const& light, ShadowBinding const& shadow,
-                               bool cutaway) {
+                               bool cutaway, std::span<std::uint8_t const> spawn_zone_teams,
+                               ColorPalette const& palette) {
     StructureOutlineParams const outline =
         m_outline_ready ? m_outline_params : StructureOutlineParams{};
     m_outline_ready = false;
@@ -602,8 +608,11 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
         SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
         SDL_PushGPUFragmentUniformData(cmd, 2, &lights, sizeof(lights));
         for (StructureBatch const& draw : draws) {
+            StructureStyle const style =
+                draw.feature ? draw.style
+                             : render::drawnStructureStyle(draw.style, spawn_zone_teams, palette);
             StructureFragUniforms const frag_uniforms = makeStructureFragUniforms(
-                camera_x_mm, camera_y_mm, camera_z_mm, overview, range, draw.style, light,
+                camera_x_mm, camera_y_mm, camera_z_mm, overview, range, style, light,
                 shadow.uniforms, draw.feature, draw.emissive, draw.look, outline);
             SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
             SDL_DrawGPUIndexedPrimitives(pass, draw.index_count, 1, draw.first_index, 0, 0);
