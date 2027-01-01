@@ -127,24 +127,24 @@ What the code already does, so no piece rebuilds it:
    Marked structures take the live team colour of their base in 3D, the 3D map view and the 2D side view. Adds P-FUNNEL-46. Touches the renderers, as 4c.
 5. **Cleanup, maps and tools**: `Pair: low`, needs 4e. State: merged, plan deleted.
    Bake errors for side bases that cannot work, the route runner, scene tools, the editor check.
-5b. **Cleanup, play**: `PLAN-capture-zones-cleanup.md`, `Pair: normal`, needs `main` merged into the branch (the developer runs that merge). State: ready.
+5b. **Cleanup, play**: `PLAN-capture-zones-cleanup.md`, `Pair: normal`, needs `main` merged into the branch (done). State: ready.
    A lost pick after a mode change, the old map's zones after a map change, side bases hidden in team modes that cannot capture them. Names three issue files for the orchestrator to file.
 
 ## Branch state (orchestrator)
 
-- Forked from `main` at 7a2dc00e8; `main` last merged in: never.
-- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b, 3, 3b, 4, 4b, 4c, 4d, 4e and 5 (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage 1226 of 1226. Smoke has not run on any of it.
+- Forked from `main` at 7a2dc00e8; `main` last merged in: 2027-01-01, after piece 5.
+- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b, 3, 3b, 4, 4b, 4c, 4d, 4e and 5 (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage with `main` merged in: 1230 of 1230, both kernel hashes unchanged by the merge. Smoke has not run on any of it.
 - Open issue files the branch filed: none.
 - Overlap with `feature/visual-fidelity-opus-5-6` (its session, 2026-12-31), for pieces 2 and 4: that branch has rebuilt the flag drawing and none of it is on `main`: new `flag_form.*` and `flag_cloth.*`, `flag_mesh.*` mostly rewritten, uploads in `suit_mesh_upload.*`, drawing in `renderer3d_impl.cpp`. Keep the owner-colour rule in one small function outside `flag_mesh.*`, so it can be put onto the new meshes. Open there now, best left alone: `entity_effects.*`, `entity_renderer.*`, `primitives.*`, `renderer.*`, `renderer3d_impl.cpp`, `ski_dish.*`. The orchestrator writes to that session before a piece that changes the flag's state or colour in the renderers starts.
 
 ## In flight (orchestrator)
 
-None. `PLAN-capture-zones-cleanup.md` waits for the merge of `main`.
+None. `PLAN-capture-zones-cleanup.md` can start and waits for the build slot.
 
 ## Resume here (orchestrator)
 
-Order: the developer merges `main` in (below); `PLAN-capture-zones-cleanup.md`, whose brief also carries the leftovers "From piece 5"; then the branch end. The visual fidelity session (`free-12-21`) offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`). The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
-`main` is not merged in yet: the merge touches `.claude/skills`, which the sandbox protects, so the developer runs `git -C .claude/worktrees/capture-zones merge main`. Until then the branch's agent files still name the older smoke rule, so briefs state the test rule themselves: `bazel test --config=quiet //...` (cached), no smoke. Piece 2 overlaps `main` in `unbound/state/BUILD.bazel` only.
+Order: `PLAN-capture-zones-cleanup.md`, whose brief also carries the leftovers "From piece 5"; then the branch end. The visual fidelity session (`free-12-21`) offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`). The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
+If `main` has to be merged in again and the merge touches `.claude/skills`, which the sandbox protects, the developer runs `git -C .claude/worktrees/capture-zones merge main`.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
@@ -192,7 +192,7 @@ From piece 5 (small, all for the coder of 5b):
 - For the planner: `k_max_zone_name_bytes` repeats the 32 of `k_max_callout_name_bytes` (`map_callout.hpp`).
 - Not run since the flag trace line got its last field: `tools/capture/advent/08/{coda,throw,flag}.sh` and `19/roles.sh`, whose expected lines were extended by reading.
 
-For the branch end: the event layout and the snapshot format changed on this branch, so after merging `main` a new row in `k_game_versions` is required. `git merge-tree` against `main` conflicts in `docs/STATUS.md` and `server/game_host.hpp`.
+For the branch end: the event layout and the snapshot format changed on this branch, so after merging `main` a new row in `k_game_versions` is required.
 
 ## Held playtest steps (orchestrator)
 
