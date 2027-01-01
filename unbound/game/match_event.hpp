@@ -4,6 +4,8 @@
 
 #include <cstdint>
 
+#include "unbound/game/flag.hpp"
+
 namespace unbound {
 
 // DATA, not algorithm: the one-shot announcements a match makes about itself,
@@ -65,6 +67,10 @@ inline constexpr std::uint8_t k_verdict_detail_winner = 1;
 /// detail == k_verdict_detail_winner, so subject 0 with that detail is the host winning. Where a
 /// kind's line below gives no such rule, subject 0 reads as "none" (k_round_end's draw), the
 /// host's ego being the standing exception.
+/// For a zone's flag (`zone_index` set) `winner_team` of k_flag_taken, k_flag_returned,
+/// k_flag_captured and k_flag_dropped is the team that owned the zone when the event happened, 0
+/// for a neutral one; for k_flag_captured that is the team that loses it. "The flag's own team"
+/// below is the one of every other flag.
 ///
 ///   k_round_start  subject/other = the two duelists this round
 ///   k_round_end    subject = the surviving duelist (0 = draw), winner_team its
@@ -133,6 +139,10 @@ struct MatchEventData {
     ///   was thrown by an agent. k_flag_returned with detail 0 or 2: from the flag's place
     ///   before the return to its stand. Every other kind and case: 0. Never negative.
     std::int32_t distance_mm = 0;
+    /// \brief The `k_flag` zone the flag of a k_flag_taken, k_flag_returned, k_flag_captured or
+    ///   k_flag_dropped event captures (an index into the map's zones), or k_flag_no_zone for every
+    ///   other flag and every other kind. A reader checks it against its own map's zone count.
+    std::int32_t zone_index = k_flag_no_zone;
     [[nodiscard]] bool operator==(MatchEventData const&) const = default;
 };
 

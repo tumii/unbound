@@ -707,7 +707,7 @@ std::vector<std::byte> encodeChatLine(ChatLine const& line);
 ///   outright. Decode also rejects a k_kill whose value is neither 0 nor
 ///   k_kill_value_midair. Layout: `u8 kind | varint round_index | varint subject_agent |
 ///   varint other_agent | u8 winner_team | u8 detail | zigzag varint value | varint
-///   distance_mm` (the distance as its 64-bit two's-complement value).
+///   distance_mm | zigzag varint zone_index` (the distance as its 64-bit two's-complement value).
 std::vector<std::byte> encodeMatchEvent(MatchEventData const& event);
 /// \brief A client asking the server to kill its own body ("die and re-pick"):
 ///   payload-free, since who is asking is the transport's PeerId.
@@ -916,13 +916,14 @@ ChatMessage decodeChat(std::vector<std::byte> const& datagram);
 ///   before the 8 bytes a has_spot of 1 announces. decodeChatLine(encodeChatLine(l)) equals `l`
 ///   field by field for every `l` with text within the cap.
 ChatLine decodeChatLine(std::vector<std::byte> const& datagram);
-/// \brief The MatchEventData encodeMatchEvent wrote. Bytes after the distance are ignored.
+/// \brief The MatchEventData encodeMatchEvent wrote. Bytes after the zone index are ignored.
 /// \throws std::runtime_error on a wrong type, truncation ("net message: truncated match
 ///   event"), a malformed varint, a kind byte above k_flag_denial, round_index above UINT32_MAX,
 ///   a winner_team above k_max_teams (a spectating k_team_joined excepted), a value outside
 ///   int32, a k_kill value other than 0 or k_kill_value_midair, a k_flag_denial detail above 1
 ///   ("net message: bad flag denial"), a distance above INT32_MAX ("net message: bad event
-///   distance"; a negative distance reads as one).
+///   distance"; a negative distance reads as one), a zone index below k_flag_no_zone (-1) or
+///   above 254 ("net message: bad event zone").
 MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_join_refused datagram; the inverse of encodeJoinRefused.
 /// \detail Throws std::runtime_error on a wrong type tag, a datagram without a reason byte ("net

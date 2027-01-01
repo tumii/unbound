@@ -20,6 +20,7 @@
 #include "unbound/common/angle.hpp"
 #include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/suit_cap.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -1303,6 +1304,10 @@ std::uint64_t readFieldVarint(std::vector<std::byte> const& datagram, std::size_
     }
     return readVarint(std::span<std::byte const>{datagram}, pos);
 }
+
+/// \brief The highest zone index a k_match_event may name: the last of the 255 zone owners a
+///   k_match_state carries.
+constexpr std::int64_t k_max_event_zone_index = 254;
 }  // namespace
 
 std::vector<std::byte> encodeMatchState(MatchStateData const& state) {
@@ -1520,6 +1525,7 @@ std::vector<std::byte> encodeMatchEvent(MatchEventData const& event) {
     payload.push_back(static_cast<std::byte>(event.detail));
     appendZigzagVarint(payload, event.value);
     appendVarint(payload, static_cast<std::uint64_t>(static_cast<std::int64_t>(event.distance_mm)));
+    appendZigzagVarint(payload, event.zone_index);
     return withType(MessageType::k_match_event, std::move(payload));
 }
 
@@ -1569,6 +1575,11 @@ MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
         throw std::runtime_error("net message: bad event distance");
     }
     event.distance_mm = static_cast<std::int32_t>(distance);
+    std::int64_t const zone_index = unzigzag(varint());
+    if (zone_index < k_flag_no_zone || zone_index > k_max_event_zone_index) {
+        throw std::runtime_error("net message: bad event zone");
+    }
+    event.zone_index = static_cast<std::int32_t>(zone_index);
     return event;
 }
 

@@ -166,6 +166,7 @@ cc_library(
         "//src/unbound/sync:serialization",
         "//src/unbound/sync:varint",
         "//src/unbound/world:chat",
+        "//unbound/game:flag",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
         "//unbound/game:player_role",

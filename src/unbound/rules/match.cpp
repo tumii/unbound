@@ -886,7 +886,12 @@ void MatchCall::announceStep(WorldStepEvents const& events) {
                 continue;
         }
         std::uint64_t const subject = e.origin == FlagEventOrigin::k_timer ? 0 : e.agent;
-        MatchEventData event{kind, m.round_index, subject, 0, e.flag_team, detail};
+        bool const owned_by_zone =
+            e.zone_index >= 0 && static_cast<std::size_t>(e.zone_index) < m.zone_owners.size();
+        std::uint8_t const flag_team =
+            owned_by_zone ? m.zone_owners[static_cast<std::size_t>(e.zone_index)] : e.flag_team;
+        MatchEventData event{kind, m.round_index, subject, 0, flag_team, detail};
+        event.zone_index = e.zone_index;
         if (kind == MatchEventKind::k_flag_taken) {
             auto const grabber = std::ranges::find_if(
                 m_ctx.world.agents,

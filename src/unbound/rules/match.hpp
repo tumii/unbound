@@ -197,7 +197,9 @@ struct MatchStep {
 ///      whose id is the subject, 0 included);
 ///      k_captured -> k_flag_captured; k_dropped/k_thrown -> k_flag_dropped (detail 1 thrown,
 ///      0 dropped) for every agent, 0 included. Subject the agent, winner_team the flag's team,
-///      distance_mm = ctx.distances->flag_mm[i] for the i-th flag event, 0 without it.
+///      and for an event with a `zone_index` inside `prev.zone_owners` that zone's owner in `prev`;
+///      `zone_index` copied; distance_mm = ctx.distances->flag_mm[i] for the i-th flag event, 0
+///      without it.
 ///      Steps 2 and 3 run in every mode, with the round index of `prev`.
 ///   4. k_roam: phase live, phase_start_tick = now, return (nothing scores, no clock).
 ///   5. Scoring, with m(killer) = flagKillMultiplier(rules, ctx.world, killer).
