@@ -1741,8 +1741,6 @@ int main(int argc, char** argv) {
                                                       static_cast<int>(load_ui.height), steady_now);
                 } catch (std::exception const& e) {
                     if (!committed) {
-                        // ISSUE 26-12-31-03 A client without the server's map is stuck instead of
-                        // being told
                         std::printf("[session] failed to load server map '%s': %s\n",
                                     announced.map_name.c_str(), e.what());
                         unbound::shell::noteMapLoadFailed(map_load_state);
