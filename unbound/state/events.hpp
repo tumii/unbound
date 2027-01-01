@@ -296,10 +296,11 @@ enum class FlagEventOrigin : std::uint8_t { k_none, k_stand, k_ground, k_air, k_
 
 /// \brief One flag event: `agent` is the agent responsible (the grabber, the dropped-from carrier,
 ///   the thrower, the returner, or the capturer) and may be any agent id, 0 (the host's own ego)
-///   included; only `origin == k_timer` means no agent. `flag_team` is the flag's own team (the
-///   stand's team); `agent_team` is the acting agent's team, meaningful only for `k_captured`
-///   (the capturer's own team, the one credited); `origin` as FlagEventOrigin; `zone_index` is the
-///   flag's `FlagSpawn::zone_index`.
+///   included; only `origin == k_timer` means no agent. `flag_team` is the flag's
+///   `FlagSpawn::team_id` (the stand's team), so 0 for every zone flag, owned or not; `agent_team`
+///   is the acting agent's team, meaningful only for `k_captured` (the capturer's own team, the
+///   one credited); `origin` as FlagEventOrigin; `zone_index` is the flag's
+///   `FlagSpawn::zone_index`.
 struct FlagEvent {
     FlagEventKind kind = FlagEventKind::k_grabbed;
     std::uint64_t agent = 0;

@@ -68,9 +68,9 @@ inline constexpr std::uint8_t k_verdict_detail_winner = 1;
 /// kind's line below gives no such rule, subject 0 reads as "none" (k_round_end's draw), the
 /// host's ego being the standing exception.
 /// For a zone's flag (`zone_index` set) `winner_team` of k_flag_taken, k_flag_returned,
-/// k_flag_captured and k_flag_dropped is the team that owned the zone when the event happened, 0
-/// for a neutral one; for k_flag_captured that is the team that loses it. "The flag's own team"
-/// below is the one of every other flag.
+/// k_flag_captured and k_flag_dropped is the team that owned the zone before the step the event
+/// happened in, 0 for a neutral one; for k_flag_captured that is the team that loses it. "The
+/// flag's own team" below is the one of every other flag.
 ///
 ///   k_round_start  subject/other = the two duelists this round
 ///   k_round_end    subject = the surviving duelist (0 = draw), winner_team its

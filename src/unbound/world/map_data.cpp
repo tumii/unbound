@@ -63,6 +63,7 @@ namespace {
 //     uint8   start_joined
 //     uint8   end_joined
 //     12x float style: fill r/g/b/a, grid r/g/b/a, outline r/g/b/a
+//     int32   outline_spawn_zone (k_no_outline_spawn_zone == -1 when no base colours the outline)
 //   uint32    region_count
 //   per region:
 //     uint8   shape, uint8 sign, uint8 extent
@@ -358,6 +359,7 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, s.style.outline_color.g);
         writeRaw(out, s.style.outline_color.b);
         writeRaw(out, s.style.outline_color.a);
+        writeRaw(out, s.style.outline_spawn_zone);
     }
 
     writeRaw(out, static_cast<std::uint32_t>(map.regions.size()));
@@ -716,6 +718,7 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, s.style.outline_color.g);
         readRaw(in, s.style.outline_color.b);
         readRaw(in, s.style.outline_color.a);
+        readRaw(in, s.style.outline_spawn_zone);
     }
 
     std::uint32_t region_count = 0;
@@ -794,6 +797,13 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, s.first_point);
         readRaw(in, s.point_count);
         z.z_span = readZSpan(in);
+    }
+    for (std::size_t i = 0; i < map.structures.size(); ++i) {
+        std::int32_t const zone = map.structures[i].style.outline_spawn_zone;
+        if (zone < k_no_outline_spawn_zone || zone >= static_cast<std::int64_t>(spawn_zone_count)) {
+            throw std::runtime_error("LoadMap: bad outline spawn zone " + std::to_string(zone) +
+                                     " at structure " + std::to_string(i) + " in " + path);
+        }
     }
 
     std::uint32_t zone_count = 0;

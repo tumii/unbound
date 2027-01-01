@@ -244,7 +244,7 @@ void buildRegionIndex(GameMap* map);
 /// \detail The low 16 bits stay 0x4D56, so the word's first byte (read little-endian) is 0x56 and
 ///   its second 0x4D. A file without the version word had its flag-modes byte (0 to 3) and a
 ///   spawn-layer presence byte (0 or 1) there, so no such file matches any version.
-inline constexpr std::uint32_t k_map_format_version = 0x0002'4D56;
+inline constexpr std::uint32_t k_map_format_version = 0x0003'4D56;
 
 /// \brief How to rebuild the baked maps after a format change; ends every format-version
 ///   mismatch message and the map-load failure hints.
@@ -281,6 +281,8 @@ inline constexpr char k_map_rebake_hint[] =
 ///   Throws when a layer-key presence byte is neither 0 nor 1: message contains "bad layer key".
 ///   Throws when a present spawn_layer is odd or >= the layer count: "bad spawn layer"; the same
 ///   for overview_layer: "bad overview layer" (checked once the layers are read).
+///   Throws when a structure's `style.outline_spawn_zone` is below k_no_outline_spawn_zone or not
+///   below the spawn zone count: "bad outline spawn zone" (checked once the spawn zones are read).
 GameMap loadMap(std::string const& path);
 
 /// \brief Drops the skybox's cube-face pixels from `map`, for a copy nothing renders.
@@ -312,22 +314,24 @@ void dropSkyboxPixels(GameMap& map);
 /// \brief Writes a GameMap to disk in the .map.ubd binary format.
 /// \detail Used by map generation tools, not by the running game. Every StructurePrimitive field,
 ///   including the render-only grid_offset_x/y/z_mm, start_joined and end_joined, and the pipe
-///   fields slope, bend_radius_mm and bend_rad, round-trips through saveMap/loadMap; so does every
-///   MapObjective field, `zone_index` included (written directly after `team_id`); so does every
-///   MapSign field (signs follow the objectives in the file), `yaw_rad` absent or present; so does
-///   every TerrainPaint field (paints follow the signs); so does every MapCallout field (callouts
-///   follow the terrain paints). Every StructurePrimitive field round-trips, `surface` included,
-///   and every MapFeature field (the features follow the callouts). Enum fields (kind, surface,
-///   look) are written as their byte values and features as they are, so a map with an out-of-range
-///   enum value or with features that break mapFeaturesError is written unchecked; loadMap rejects
-///   such a file. A layer round-trips as its grid size,
-///   heights, normals, style and `pair_bounded`, each bit for bit. Heights are written as they
-///   are, a non-finite one included; loadMap rejects such a file. `structure_grid` is not
-///   written: the bytes are those of the same map with a default grid. `flag_modes` is written as
-///   flagModesByte directly after the 8-byte magic and k_map_format_version. `spawn_layer` and
-///   `overview_layer` are written directly after the flag-modes byte, each as a uint8 presence
-///   flag and, when present, a uint32. Both round-trip, absent included. A value that loadMap
-///   would reject is written unchecked.
+///   fields slope, bend_radius_mm and bend_rad, round-trips through saveMap/loadMap, its style's
+///   `outline_spawn_zone` included (written as an int32 directly after the structure's outline
+///   colour; `structure_style` and the regions' styles are written without theirs, so they load
+///   with k_no_outline_spawn_zone); so does every MapObjective field, `zone_index` included
+///   (written directly after `team_id`); so does every MapSign field (signs follow the objectives
+///   in the file), `yaw_rad` absent or present; so does every TerrainPaint field (paints follow
+///   the signs); so does every MapCallout field (callouts follow the terrain paints). Every
+///   StructurePrimitive field round-trips, `surface` included, and every MapFeature field (the
+///   features follow the callouts). Enum fields (kind, surface, look) are written as their byte
+///   values and features as they are, so a map with an out-of-range enum value or with features
+///   that break mapFeaturesError is written unchecked; loadMap rejects such a file. A layer
+///   round-trips as its grid size, heights, normals, style and `pair_bounded`, each bit for bit.
+///   Heights are written as they are, a non-finite one included; loadMap rejects such a file.
+///   `structure_grid` is not written: the bytes are those of the same map with a default grid.
+///   `flag_modes` is written as flagModesByte directly after the 8-byte magic and
+///   k_map_format_version. `spawn_layer` and `overview_layer` are written directly after the
+///   flag-modes byte, each as a uint8 presence flag and, when present, a uint32. Both round-trip,
+///   absent included. A value that loadMap would reject is written unchecked.
 void saveMap(GameMap const& map, std::string const& path);
 
 /// \brief Samples layer 0's height and normal at world (x, y), given in
