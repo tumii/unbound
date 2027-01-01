@@ -434,12 +434,11 @@ struct LayerImage {
 /// "carve_bottom_mm", "carve_inset_mm", "cuts", "slope" or "bowl_ends" fails `"<key>" is not
 /// supported in a feature block` and in a feature block an `outline_color` that is a string fails
 /// `<block>: "outline_color" must be a colour in a feature block`; or, without "blocks", for a
-/// rock or crystal the capsule keys
-/// "center_mm", "radius_mm", "half_length_mm", "tilt_deg", "tilt_toward_deg" and
-/// "ground_relative" on the entry itself, parsed as one capsule block; or, without "blocks", for
-/// a cliff "points_mm" (2 to 64 [x, y] points, no two consecutive equal), "half_width_mm" (> 0)
-/// and "z_mm" ([bottom, top], bottom < top, absolute z), expanded into 2n - 1 blocks: for each
-/// point a frustum at (x, y, (bottom + top) / 2) with radius_mm = top_radius_mm =
+/// rock or crystal the capsule keys "center_mm", "radius_mm", "half_length_mm", "tilt_deg",
+/// "tilt_toward_deg" and "ground_relative" on the entry itself, parsed as one capsule block; or,
+/// without "blocks", for a cliff "points_mm" (2 to 64 [x, y] points, no two consecutive equal),
+/// "half_width_mm" (> 0) and "z_mm" ([bottom, top], bottom < top, absolute z), expanded into 2n - 1
+/// blocks: for each point a frustum at (x, y, (bottom + top) / 2) with radius_mm = top_radius_mm =
 /// half_width_mm and half_z_mm = (top - bottom) / 2, and between consecutive points P, Q a box at
 /// ((P + Q) / 2, (bottom + top) / 2) with yaw atan2(Q.y - P.y, Q.x - P.x) and half extents
 /// (|Q - P| / 2, half_width_mm, (top - bottom) / 2), in the order point 0, segment 0, point 1,
