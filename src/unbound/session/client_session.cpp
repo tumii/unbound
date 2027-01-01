@@ -363,6 +363,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // Welcome names no map.
     std::string last_announced_map_name = initial_map_name;
     bool match_state_since_map = false;
+    std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
+    // The server's latest k_match_state, kept sticky: the HUD, the ladder and
+    // the spawn-on-promotion rule all read the announcement, never a local
+    // recomputation. Unset until the first one arrives (roam shows nothing).
+    // Another map's zone owners are dropped from it when a new map is announced.
+    std::optional<MatchStateData> announced_match_state;
     auto last_hello = std::chrono::steady_clock::now() - std::chrono::seconds(60);
     // False when the map it names failed to load: the caller then leaves the session.
     auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) -> bool {
@@ -378,8 +384,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         if (!info.map_name.empty() && info.map_name != last_announced_map_name) {
             match_state_since_map = false;
+            if (announced_match_state) announced_match_state->zone_owners.clear();
+            dropZoneEvents(&match_event_ring);
             MatchViewState stale_match = session_view.current().match;
             stale_match.mode_announced = false;
+            stale_match.zone_owners.clear();
+            stale_match.events.assign(match_event_ring.begin(), match_event_ring.end());
             session_view.setMatch(std::move(stale_match));
         }
         // Flushed immediately (not batched to the next tick's end-of-loop publish): this lambda
@@ -565,12 +575,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     RequestCursor chat_cursor;
     RequestCursor voice_cursor;
     RequestCursor poll_cursor;
-    std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
-    std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
-    // The server's latest k_match_state, kept sticky: the HUD, the ladder and
-    // the spawn-on-promotion rule all read the announcement, never a local
-    // recomputation. Unset until the first one arrives (roam shows nothing).
-    std::optional<MatchStateData> announced_match_state;
+    std::deque<ChatLineTag> chat_ring;  // what the overlay shows (see publishChatLine)
     ui::DuelSpawnIntent spawn_intent;
     // The spawn a promotion re-uses: whatever the player last picked, so a
     // promoted duelist lands back where it chose to be. Unset until the

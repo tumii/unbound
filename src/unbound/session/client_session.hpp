@@ -139,7 +139,10 @@ namespace unbound {
 ///   client (a bodiless LocalPlayerView republished immediately), loads the map it names and waits
 ///   for the next k_welcome -- k_welcome may thus arrive more than once per connection (see
 ///   net/messages.hpp). One that comes after its map's k_welcome names the loaded map and drops
-///   nothing; until it arrives SessionView::session still names the old map. If the
+///   nothing; until it arrives SessionView::session still names the old map. While not delayed, one
+///   that names another map than the last k_session_info also empties the published match view's
+///   zone_owners (the authored owners, until the next k_match_state) and drops the events that name
+///   a zone from it (dropZoneEvents, session/session_feed.hpp); the other events stay. If the
 ///   k_session_info/ k_welcome pair is lost outright, this thread re-Hellos on the same 500ms
 ///   cadence the initial handshake uses until one lands -- GameHost::onHello answers an
 ///   already-admitted peer with a fresh Welcome for its KEPT agent id (never a new one), so

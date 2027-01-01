@@ -107,7 +107,9 @@ namespace unbound {
 ///   `/map` command this session's chat accepts: the map/world are
 ///   reloaded/rebuilt in place (GameServer::resetWorld) and every OTHER `map` argument above is
 ///   used only to build the FIRST world -- from then on this thread reads its own freshly
-///   loaded copy. Server commands run here too, against the in-process
+///   loaded copy. Every rebuild (LocalCommandOutcome::world_rebuilt) drops the events that name a
+///   zone from the match view (dropZoneEvents, session/session_feed.hpp).
+///   Server commands run here too, against the in-process
 ///   GameServer: the bot roster (seeded from `bots`/`bot_team`) is what every makeWorld/spawnBots
 ///   call places, `/restart` and `/mode` rebuild the bots-only world on the active map through
 ///   GameServer::resetWorld (`/mode` also applies rulesFor(kind) with the configured

@@ -153,8 +153,8 @@ struct FunnelAppEffects {
 
 /// \brief The view's live zone owners for `map`: view.match.zone_owners when it has exactly
 ///   map.zones.size() entries, else empty (the authored owners for every reader).
-/// \detail Empty before the first match state, for a state without owners, and after a map change
-///   until the new map's match state when the two maps' zone counts differ. The span points into
+/// \detail Empty before the first match state and for a view without owners, which a joined client
+///   has from the announcement of a new map until that map's match state. The span points into
 ///   `view`.
 [[nodiscard]] std::span<std::uint8_t const> zoneOwnersForMap(SessionView const& view,
                                                              GameMap const& map);

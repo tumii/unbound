@@ -46,7 +46,9 @@ namespace unbound {
 ///   (SessionViewBuilder::setRespawnRefusals). The session info
 ///   (`serve_settings.map_name`) is published via `SessionViewBuilder::setSession` at start and
 ///   again on every `/map` command this session's chat accepts, alongside
-///   `GameHost::changeMap` -- the same view a joining client learns the served map from.
+///   `GameHost::changeMap` -- the same view a joining client learns the served map from. Every
+///   command that rebuilds the world (HostCommandOutcome::world_rebuilt) drops the events that name
+///   a zone from the match view (dropZoneEvents, session/session_feed.hpp).
 ///   The out-of-band overview queries (live match and terrain) are answered through an
 ///   OverviewLog (session/overview_log.hpp) of serve_settings.spectator_delay_s: while
 ///   GameHost::matchDelayed() (a delay above 0 outside the ladder modes) the answer is as the

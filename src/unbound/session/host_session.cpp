@@ -399,6 +399,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                 session_view.resetWorld();
                 session_view.clearMatchSummaries();
                 kill_positions.clear();
+                dropZoneEvents(&match_event_ring);
                 local_map_name = mapPathForStem(map_stem);
                 publish_local_session();
             }

@@ -424,6 +424,7 @@ void runPhysicsThread(
         session_view.clearMatchSummaries();
         scheduled_explosions.clear();
         kill_positions.clear();
+        dropZoneEvents(&match_event_ring);
         if (networked) rebuild_client();
         session_view.setWorld(
             rendered_world(), k_ego_agent_id, {},

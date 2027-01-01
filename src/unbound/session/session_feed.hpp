@@ -61,6 +61,11 @@ void publishChatLine(ChatLine const& line, std::int64_t now_ns, std::deque<ChatL
 void pushMatchEvent(MatchEventData const& event, std::int64_t now_ns,
                     std::deque<MatchEventTag>* ring);
 
+/// \brief Removes from `ring` every event that names a zone (`zone_index != k_flag_no_zone`); the
+///   rest keeps its order. For a map change: the index would name another map's zone.
+/// \pre `ring` is non-null.
+void dropZoneEvents(std::deque<MatchEventTag>* ring);
+
 /// \brief The render-side match view of the broadcast `state`: its fields copied, `round_based`
 ///   from the mode's rules (`shootout_lines` included), `events` = `events`, the local agent and
 ///   team as given, `mode_announced` true, and the phase deadline re-expressed as

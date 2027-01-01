@@ -414,6 +414,7 @@ cc_library(
         "//unbound/common:playback_speed",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
+        "//unbound/game:flag",
         "//unbound/game:game_mode",
         "//unbound/game:voice_line",
         "//unbound/kinematics:tuning",
