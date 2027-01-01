@@ -94,6 +94,7 @@ namespace {
 //   uint32    objective_count
 //   per objective:
 //     uint8   kind, uint8 team_id
+//     int32   zone_index (k_objective_unlinked == -1 when not linked to a zone)
 //     3x double  x/y/z_mm
 //   uint32    sign_count
 //   per sign:
@@ -444,6 +445,7 @@ void saveMap(GameMap const& map, std::string const& path) {
     for (MapObjective const& o : map.objectives) {
         writeRaw(out, static_cast<std::uint8_t>(o.kind));
         writeRaw(out, o.team_id);
+        writeRaw(out, o.zone_index);
         writeRaw(out, o.x_mm);
         writeRaw(out, o.y_mm);
         writeRaw(out, o.z_mm);
@@ -835,6 +837,7 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, kind);
         o.kind = static_cast<ObjectiveKind>(kind);
         readRaw(in, o.team_id);
+        readRaw(in, o.zone_index);
         readRaw(in, o.x_mm);
         readRaw(in, o.y_mm);
         readRaw(in, o.z_mm);

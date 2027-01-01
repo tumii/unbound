@@ -470,12 +470,13 @@ SpawnZone parseSpawnZone(json const& z, std::vector<RegionPoint>* points) {
     return out;
 }
 
-/// \brief Parses a zone's "kind" value: "capture" or "course".
+/// \brief Parses a zone's "kind" value: "capture", "course" or "flag".
 /// \throws via fail() on any other value.
 MapZoneKind parseMapZoneKind(std::string const& text) {
     if (text == "capture") return MapZoneKind::k_capture;
     if (text == "course") return MapZoneKind::k_course;
-    fail("zone.kind: unknown value \"" + text + "\" (expected capture|course)");
+    if (text == "flag") return MapZoneKind::k_flag;
+    fail("zone.kind: unknown value \"" + text + "\" (expected capture|course|flag)");
 }
 
 /// \brief Parses one "zones" entry: the footprint keys parsePlanShape reads for its own "shape"
@@ -2918,6 +2919,9 @@ json zoneToJson(MapZone const& z, std::vector<RegionPoint> const& points) {
             break;
         case MapZoneKind::k_course:
             j["kind"] = "course";
+            break;
+        case MapZoneKind::k_flag:
+            j["kind"] = "flag";
             break;
     }
     if (z.owner_team != 0) j["owner"] = static_cast<std::int64_t>(z.owner_team);
