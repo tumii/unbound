@@ -927,17 +927,15 @@ int main(int argc, char** argv) {
             if (!funnel_panels.map_active) {
                 scene.spawn_zone_veil = unbound::ui::k_map_inactive_veil_alpha;
             }
-            if (script.zone_owner.has_value() && !map.zones.empty()) {
-                std::vector<std::uint8_t> zone_owners;
-                for (unbound::MapZone const& zone : map.zones) {
-                    zone_owners.push_back(zone.owner_team);
-                }
-                zone_owners.front() = static_cast<std::uint8_t>(*script.zone_owner);
-                for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
-                    scene.spawn_zone_effective_teams.push_back(
-                        unbound::effectiveSpawnZoneTeam(map, zone_owners, i));
-                }
-            }
+        }
+        std::vector<std::uint8_t> zone_owners;
+        if (script.zone_owner.has_value() && !map.zones.empty()) {
+            for (unbound::MapZone const& zone : map.zones) zone_owners.push_back(zone.owner_team);
+            zone_owners.front() = static_cast<std::uint8_t>(*script.zone_owner);
+        }
+        for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
+            scene.spawn_zone_effective_teams.push_back(
+                unbound::effectiveSpawnZoneTeam(map, zone_owners, i));
         }
 
         unbound::OverviewFrame overview_frame;

@@ -187,11 +187,14 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                          std::optional<SliceWindowMm> visible = std::nullopt);
 
 /// \brief Draws each map structure's slice cross-section (drawStructureSlices, 1px outline) in
-///   its own resolved style: `sliceStructureColors(s.style)` (overview/overview_structures.hpp),
-///   fill and outline, structure by structure in order. `visible` culls as in
-///   drawStructureSlices.
+///   the style it has now: `sliceStructureColors(drawnStructureStyle(s.style, spawn_zone_teams,
+///   palette))` (overview/overview_structures.hpp, render/team_outline.hpp), fill and outline,
+///   structure by structure in order. `spawn_zone_teams` is
+///   FrameScene::spawn_zone_effective_teams. `visible` culls as in drawStructureSlices.
 void drawStyledStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                                std::span<StructurePrimitive const> structures, Slice const& slice,
+                               std::span<std::uint8_t const> spawn_zone_teams,
+                               ColorPalette const& palette,
                                std::optional<SliceWindowMm> visible = std::nullopt);
 
 /// \brief Draws every deployable's box cross-section (via drawStructureSlices) plus a

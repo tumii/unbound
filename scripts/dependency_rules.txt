@@ -1359,6 +1359,13 @@ render:structure_renderer -> render:detail_level
 render:structure_renderer -> render:structure_outline
 render:structure_renderer -> render:structure_outline_surface_frag
 
+# The team outline: one pure rule over a structure's style, the spawn zones' live teams and the
+# colour palette, for both backends.
+render:team_outline -> structure
+render:team_outline -> world
+render:backend_2d -> render:team_outline
+render:structure_renderer -> render:team_outline
+
 # tools/cue_board: dev tool that renders every cue to WAV files for listening.
 tools/cue_board -> app
 tools/cue_board -> audio

@@ -15,6 +15,7 @@
 #include "src/unbound/render/shadow_fit.hpp"
 #include "src/unbound/render/structure_mesh.hpp"
 #include "src/unbound/render/structure_outline.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 
 namespace unbound::render3d {
 namespace {
@@ -383,6 +384,20 @@ TEST(MergeStructureBatchesTest, DifferentFeatureLookOrEmissiveStayApart) {
     }
 }
 
+TEST(MergeStructureBatchesTest, NeighboursThatDifferOnlyInTheOutlineSpawnZoneStayApart) {
+    LayerRgba const fill{0.5f, 0.5f, 0.5f, 1.0f};
+    StructureBatch a = batch(0, 6, fill);
+    a.style.outline_spawn_zone = 0;
+    StructureBatch b = batch(6, 9, fill);
+    b.style.outline_spawn_zone = 1;
+    std::vector<StructureBatch> const merged = mergeStructureBatches({a, b});
+    ASSERT_EQ(merged.size(), 2u);
+    EXPECT_EQ(merged[0].style.outline_spawn_zone, 0);
+    EXPECT_EQ(merged[0].index_count, 6u);
+    EXPECT_EQ(merged[1].style.outline_spawn_zone, 1);
+    EXPECT_EQ(merged[1].index_count, 9u);
+}
+
 // --- outline parameters ---
 
 TEST(MakeStructureFragUniformsTest, OutlineParamsAreCopiedInEveryOverviewAndFeatureCombination) {
@@ -439,6 +454,24 @@ TEST(StructureOutlinesWantedTest, AStructureWithAnOutlineWantsOneInBothModes) {
     std::array<StructureBatch, 1> const b{outlineBatch(false, 0.5f)};
     EXPECT_TRUE(structureOutlinesWanted(b, false));
     EXPECT_TRUE(structureOutlinesWanted(b, true));
+}
+
+TEST(StructureOutlinesWantedTest, AMarkedStructureWithoutAnOutlineWantsOneWhileItsZoneIsOwned) {
+    std::array<StructureBatch, 2> b{outlineBatch(false, 0.0f), outlineBatch(false, 0.0f)};
+    b[1].style.outline_spawn_zone = 1;
+    std::uint8_t const owned[] = {k_zone_neutral, 2};
+    std::uint8_t const neutral[] = {2, k_zone_neutral};
+    EXPECT_TRUE(structureOutlinesWanted(b, false, owned));
+    EXPECT_FALSE(structureOutlinesWanted(b, false, neutral));
+    EXPECT_FALSE(structureOutlinesWanted(b, false)) << "without a list";
+}
+
+TEST(StructureOutlinesWantedTest, AMarkedFeatureBatchWantsNoneWhileItsZoneIsOwned) {
+    std::array<StructureBatch, 1> b{outlineBatch(true, 0.0f)};
+    b[0].style.outline_spawn_zone = 0;
+    std::uint8_t const owned[] = {1};
+    EXPECT_FALSE(structureOutlinesWanted(b, false, owned));
+    EXPECT_FALSE(structureOutlinesWanted(b, true, owned));
 }
 
 TEST(StructureOutlineParamsTest, RadiusFollowsOutlineRadiusPx) {

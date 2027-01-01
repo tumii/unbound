@@ -17,6 +17,7 @@
 #include "src/unbound/render/shadow_map.hpp"
 #include "src/unbound/render/structure_mesh.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // Structure draw pass for the 3D render path.
@@ -101,10 +102,12 @@ static_assert(sizeof(StructureFragUniforms) == 240);
     std::uint8_t look = 0, StructureOutlineParams const& outline = {});
 
 /// \brief Whether any outline can show this frame: true iff some batch in `batches` is not a
-///   feature and either `overview` holds (overview substitutes an outline colour) or its
-///   `style.outline_color.a > 0`. False for an empty span or one holding only feature batches.
-///   Pure.
-[[nodiscard]] bool structureOutlinesWanted(std::span<StructureBatch const> batches, bool overview);
+///   feature and either `overview` holds (overview substitutes an outline colour), its
+///   `style.outline_color.a > 0`, or `outlineTeam(style, spawn_zone_teams) != 0`
+///   (render/team_outline.hpp: its base's team colours the outline). False for an empty span or one
+///   holding only feature batches. Pure.
+[[nodiscard]] bool structureOutlinesWanted(std::span<StructureBatch const> batches, bool overview,
+                                           std::span<std::uint8_t const> spawn_zone_teams = {});
 
 /// \brief The outline parameters for a target `height_px` tall seen with `scale`:
 ///   `{outlineRadiusPx(height_px), ortho ? 0 : 1 / px_per_radian, ortho ? 1 / ortho_px_per_mm : 0,
@@ -171,11 +174,14 @@ class StructureRenderer {
     ///   covered, 0 elsewhere; normal xyz facing the camera). Pushes `mvp` as vertex uniform slot
     ///   0 and the camera position as fragment uniform slot 0 on `cmd`. `cutaway`: when set and
     ///   the map has a cutaway layer, records (and judges structureOutlinesWanted over) the cutaway
-    ///   runs render() documents instead of today's runs.
+    ///   runs render() documents instead of today's runs. `spawn_zone_teams`
+    ///   (FrameScene::spawn_zone_effective_teams) is the list structureOutlinesWanted is judged
+    ///   with.
     void renderOutlineSurfaces(SDL_GPUCommandBuffer* cmd, float const mvp[16], float camera_x_mm,
                                float camera_y_mm, float camera_z_mm, bool overview,
                                std::uint32_t width_px, std::uint32_t height_px,
-                               DetailScale const& scale, bool cutaway);
+                               DetailScale const& scale, bool cutaway,
+                               std::span<std::uint8_t const> spawn_zone_teams);
 
     /// \brief Records the structure draws into `pass`: one indexed draw per run of equal style,
     ///   structures and after them the feature meshes (one draw per feature, with its feature
@@ -202,13 +208,19 @@ class StructureRenderer {
     ///   bind. `cutaway` (cutawayActive this frame): when set and the map has a cutaway layer g
     ///   (cutawayLayer), records the runs without the structures and features
     ///   structuresHiddenInCutaway / featuresHiddenInCutaway hide, and the styled walls of
-    ///   cutawayWallMap(map, g) instead of the full styled walls; otherwise today's runs.
+    ///   cutawayWallMap(map, g) instead of the full styled walls; otherwise today's runs. Every
+    ///   run that is not a feature draws in
+    ///   `drawnStructureStyle(run style, spawn_zone_teams, palette)` (render/team_outline.hpp), so
+    ///   a structure marked for its base's team is outlined in the colour of the team that holds
+    ///   the base this frame.
+    /// \pre `spawn_zone_teams` is the list this frame's renderOutlineSurfaces got.
     /// \pre `shadow.texture` and `shadow.sampler` are valid GPU objects (render/shadow_map.hpp).
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
                 render::RubberPatchFragUniforms const& rubber,
                 render::LocalLightFragUniforms const& lights, render::SceneLight const& light,
-                ShadowBinding const& shadow, bool cutaway);
+                ShadowBinding const& shadow, bool cutaway,
+                std::span<std::uint8_t const> spawn_zone_teams, ColorPalette const& palette);
 
    private:
     /// \brief Makes the outline position, normal and depth targets `width_px` x `height_px`,

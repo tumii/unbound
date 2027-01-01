@@ -37,6 +37,7 @@
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/slice_ground.hpp"
 #include "src/unbound/render/suit_render.hpp"
+#include "src/unbound/render/team_outline.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/box_section.hpp"
@@ -1136,12 +1137,14 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
 
 void drawStyledStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                                std::span<StructurePrimitive const> structures, Slice const& slice,
-                               std::optional<SliceWindowMm> visible) {
+                               std::span<std::uint8_t const> spawn_zone_teams,
+                               ColorPalette const& palette, std::optional<SliceWindowMm> visible) {
     auto const to_sdl = [](LayerRgba const& c) { return SDL_FColor{c.r, c.g, c.b, c.a}; };
     double const pad_mm = visible.has_value() ? sliceOutlinePadMm(camera, 1.0f) : 0.0;
     for (StructurePrimitive const& s : structures) {
         if (structureSliceCulled(slice, s, visible, pad_mm)) continue;
-        SliceStructureColors const colors = sliceStructureColors(s.style);
+        SliceStructureColors const colors =
+            sliceStructureColors(render::drawnStructureStyle(s.style, spawn_zone_teams, palette));
         drawStructureSlice(renderer, camera, s, slice, to_sdl(colors.fill), to_sdl(colors.outline),
                            1.0f);
     }

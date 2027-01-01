@@ -2198,7 +2198,8 @@ class Renderer3d final : public Renderer {
                 m_terrain->render(cmd, pass, mvp_f, view_frustum, cam_x, cam_y, cam_z, map_select,
                                   rubber, lights, scene_light, shadow, cutaway);
                 m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select, rubber,
-                                    lights, scene_light, shadow, cutaway);
+                                    lights, scene_light, shadow, cutaway,
+                                    s.spawn_zone_effective_teams, palette);
                 if (map_select && s.show_spawn_zones) {
                     m_spawn_zones->render(cmd, pass);
                 }
@@ -2215,10 +2216,10 @@ class Renderer3d final : public Renderer {
                                            s.spawn_zone_effective_teams, s.spawn_zone_own_dimmed,
                                            s.spawn_zone_veil);
                 }
-                m_structure->renderOutlineSurfaces(cmd, mvp_f, cam_x, cam_y, cam_z, map_select,
-                                                   static_cast<std::uint32_t>(m_width),
-                                                   static_cast<std::uint32_t>(m_height),
-                                                   detail_scale, cutaway);
+                m_structure->renderOutlineSurfaces(
+                    cmd, mvp_f, cam_x, cam_y, cam_z, map_select,
+                    static_cast<std::uint32_t>(m_width), static_cast<std::uint32_t>(m_height),
+                    detail_scale, cutaway, s.spawn_zone_effective_teams);
                 m_entity->prepare(cmd);
             },
             want_screenshot ? std::nullopt : capture_tag);
