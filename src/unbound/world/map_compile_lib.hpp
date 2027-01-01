@@ -77,9 +77,10 @@ struct StructurePlacement {
     std::optional<LayerRgba> fill_color;  // "fill_color": overrides ManifestSpec::structure_style
     std::optional<LayerRgba> grid_color;  // "grid_color"
     std::optional<LayerRgba> outline_color;  // "outline_color"
-    std::vector<BoxCut> cuts;                // "cuts": subtracted at bake (expandBoxCuts)
-    bool bowl_start = false;                 // arc "bowl_ends" start|both: bowlEndsFor at bake
-    bool bowl_end = false;                   // arc "bowl_ends" end|both
+    bool outline_team = false;     // "outline_color": "team"; then outline_color is absent
+    std::vector<BoxCut> cuts;      // "cuts": subtracted at bake (expandBoxCuts)
+    bool bowl_start = false;       // arc "bowl_ends" start|both: bowlEndsFor at bake
+    bool bowl_end = false;         // arc "bowl_ends" end|both
     bool carve_terrain = false;    // "carve_terrain": the bake emits a carve region (bakeMap)
     double carve_bottom_mm = 0.0;  // "carve_bottom_mm": added to the structure's lowest z
     double carve_inset_mm = 0.0;   // "carve_inset_mm": the carve lies this far inside the footprint
@@ -280,11 +281,15 @@ struct LayerImage {
 /// missing key keeps `spec.structure_style` at `StructureStyle{}`). Each structure object may
 /// carry `fill_color`, `grid_color`, `outline_color` (same rule, `structure.<key>: expected
 /// [r, g, b, a] in [0, 1]` otherwise); a missing key leaves the matching `StructurePlacement`
-/// optional absent (inherit the map default at bake). Each region object may carry
-/// `fill_color`, `grid_color`, `outline_color` (same rule, `region.<key>: expected [r, g, b, a]
-/// in [0, 1]` otherwise); any of them present sets `Region::style`, its absent members at
-/// `StructureStyle{}`'s defaults (so a missing `outline_color` means no outline); none present
-/// leaves `Region::style` nullopt. Mirror copies of a region carry its style.
+/// optional absent (inherit the map default at bake). A structure's `outline_color` may also be the
+/// string "team", which sets `StructurePlacement::outline_team` and leaves the optional absent; any
+/// other value that is not a colour fails `structure.outline_color: expected [r, g, b, a] in [0, 1]
+/// or "team"`. The map default's, a region's and a feature's own `outline_color` keep the colour
+/// rule, so "team" fails there. Each region object may carry `fill_color`, `grid_color`,
+/// `outline_color` (same rule, `region.<key>: expected [r, g, b, a] in [0, 1]` otherwise); any of
+/// them present sets `Region::style`, its absent members at `StructureStyle{}`'s defaults (so a
+/// missing `outline_color` means no outline); none present leaves `Region::style` nullopt. Mirror
+/// copies of a region carry its style.
 /// \throws std::runtime_error with a descriptive message on any schema
 /// error. An optional top-level "play_bounds" object carries the play-area rectangle and its
 /// style: `x_mm`/`y_mm` (each `[min, max]`, two numbers, min < max --
@@ -426,7 +431,8 @@ struct LayerImage {
 /// "blocks", a non-empty array of structure objects parsed as top-level structures, except that
 /// kind arc or bend fails `kind <kind> cannot be a feature block` and "mirror", "carve_terrain",
 /// "carve_bottom_mm", "carve_inset_mm", "cuts", "slope" or "bowl_ends" fails `"<key>" is not
-/// supported in a feature block`; or, without "blocks", for a rock or crystal the capsule keys
+/// supported in a feature block` and an "outline_color" of "team" fails `"outline_color": "team" is
+/// not supported in a feature block`; or, without "blocks", for a rock or crystal the capsule keys
 /// "center_mm", "radius_mm", "half_length_mm", "tilt_deg", "tilt_toward_deg" and
 /// "ground_relative" on the entry itself, parsed as one capsule block; or, without "blocks", for
 /// a cliff "points_mm" (2 to 64 [x, y] points, no two consecutive equal), "half_width_mm" (> 0)
@@ -444,7 +450,7 @@ struct LayerImage {
 /// missing or not an array of [x, y] number pairs); "half_width_mm must be > 0" (also when it is
 /// missing or not a number); "z_mm must be [bottom, top] with bottom < top" (also when it is
 /// missing or not two numbers); "cliff points <k> and <k+1> coincide". A block's failure reads
-/// `manifest.features[<i>].blocks[<j>]: <reason>` (the two block reasons above or the
+/// `manifest.features[<i>].blocks[<j>]: <reason>` (the three block reasons above or the
 /// structure's own message); the capsule form's reads `manifest.features[<i>]: <the structure's
 /// own message>`, and a bad feature colour or "mirror" value reads `manifest.features[<i>]:
 /// <the structure's own message for that key>`.
@@ -669,7 +675,13 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// (byte-equal to an earlier entry's name). The numbers are spelled from the constants.
 /// `map.structure_style` is copied from `spec.structure_style`; every emitted structure (including
 /// mirror copies) gets `style` = `spec.structure_style` with each present placement optional
-/// (`fill_color`, `grid_color`, `outline_color`) overlaid on top. Non-fatal authoring warnings
+/// (`fill_color`, `grid_color`, `outline_color`) overlaid on top. Directly after validateSpawnZones
+/// each structure from a placement with `outline_team` (cut pieces, bowl ends and mirror copies
+/// included) gets `style.outline_spawn_zone` = the index in `map.spawn_zones` whose
+/// planShapeAnchorMm is nearest in plan to that structure's own centre, the lowest index on a tie;
+/// the centre need not lie in that zone. Every other structure keeps k_no_outline_spawn_zone. A map
+/// without spawn zones fails `bake: structure N has outline_color "team", but the map declares no
+/// spawn zones` (N the authored index of the first such structure). Non-fatal authoring warnings
 /// ("map_compile: warning: ..." lines: a structure or circle region on a mirror seam, a void region
 /// entirely inside another of the same interval) are written to `warnings`, which defaults to
 /// std::cerr. No file I/O. Each layer's `pair_bounded` is its LayerSource::bounded. A bounded layer
@@ -974,10 +986,11 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   `structure_grid_color`/`structure_outline_color` keys are emitted only for the components of
 ///   `spec.structure_style` that differ from `StructureStyle{}`; each structure's `fill_color`/
 ///   `grid_color`/`outline_color` key is emitted only when its `StructurePlacement` optional is
-///   present. A region with a `style` emits `grid_color`/`outline_color` only where they differ
-///   from `StructureStyle{}`'s and `fill_color` where it differs or where neither of the other
-///   two is emitted (so an all-default style still re-parses as styled); an unstyled region emits
-///   none of the three. Each `spec.zones[i]` emits its footprint keys, `"kind"`, `"name"`, and
+///   present, and a placement with `outline_team` emits `"outline_color": "team"`. A region with
+///   a `style` emits `grid_color`/`outline_color` only where they differ from `StructureStyle{}`'s
+///   and `fill_color` where it differs or where neither of the other two is emitted (so an
+///   all-default style still re-parses as styled); an unstyled region emits none of the three. Each
+///   `spec.zones[i]` emits its footprint keys, `"kind"`, `"name"`, and
 ///   `"owner"` only when non-zero, `"kind"` as `"capture"`, `"course"` or `"flag"`, and
 ///   `"z_span_mm"` `[min, max]` only when set; each linked spawn zone emits `"zone"` (its
 ///   `zone_index`) alongside its `"team"`, and every spawn zone emits `"z_span_mm"` only when set;
@@ -1028,9 +1041,11 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// `map.play_bounds`/`map.bounds_style` round-trip through the manifest's "play_bounds" (see
 /// serializeManifest). `spec.structure_style = map.structure_style`; a structure's placement
 /// optional (`fill_color`/`grid_color`/`outline_color`) is set only where that component of
-/// `map.structures[i].style` differs from `map.structure_style`'s. Each region's `style`
-/// exports with it (serializeManifest's region colour rule). Zones, spawn zones and
-/// objectives also export 1:1 in map order: each zone with its footprint, kind
+/// `map.structures[i].style` differs from `map.structure_style`'s. A structure with
+/// `outline_spawn_zone >= 0` exports as `"outline_color": "team"`, so baking the export gives the
+/// same index. Each region's `style` exports with it (serializeManifest's region colour rule).
+/// Zones, spawn zones and objectives also export 1:1 in map order: each zone with its footprint,
+/// kind
 /// ("capture"/"course"/"flag"), owner, name and z_span; each spawn zone with its footprint,
 /// team, zone link and z_span, unmirrored (default placement, no "mirror" key); each objective
 /// verbatim, its zone link included.
