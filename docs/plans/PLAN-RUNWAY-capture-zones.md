@@ -139,7 +139,7 @@ What the code already does, so no piece rebuilds it:
 
 ## In flight (orchestrator)
 
-None. `PLAN-capture-zones-cleanup.md` can start and waits for the build slot.
+`PLAN-capture-zones-cleanup.md`, coder in a worktree of its own (`git worktree list`), branched from this commit.
 
 ## Resume here (orchestrator)
 
