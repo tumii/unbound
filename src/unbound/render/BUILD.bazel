@@ -4682,6 +4682,22 @@ cc_library(
     deps = [":camera3d"],
 )
 
+# Which team's colour outlines a structure marked to follow its base: one pure rule for both backends,
+# render -> world, structure.
+cc_library(
+    name = "team_outline",
+    srcs = ["team_outline.cpp"],
+    hdrs = ["team_outline.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:team_palette",
+        "//unbound/common:color",
+        "//unbound/structure:layer_style",
+        "//unbound/structure:structure_style",
+    ],
+)
+
 # The screen-space edge rule of the structure outline (structure.frag's written definition): pure,
 # render -> detail_level.
 cc_library(
