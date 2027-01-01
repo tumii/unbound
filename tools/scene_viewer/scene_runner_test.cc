@@ -996,6 +996,7 @@ TEST(AppendTraceTest, EveryEventLineHasItsDocumentedFieldCountAndTokenColumns) {
         flag.agent = 2;
         flag.flag_team = 1;
         flag.agent_team = 2;
+        if (kind == unbound::FlagEventKind::k_captured) flag.zone_index = 3;
         events.flags.push_back(flag);
     }
     unbound::BucklerBlockEvent block;
@@ -1040,11 +1041,11 @@ TEST(AppendTraceTest, EveryEventLineHasItsDocumentedFieldCountAndTokenColumns) {
         {"melee", 3, {}},
         {"deployable_damage", 5, {}},
         {"deployable_destroyed", 4, {}},
-        {"flag", 6, {{2, "grabbed"}}},
-        {"flag", 6, {{2, "dropped"}}},
-        {"flag", 6, {{2, "thrown"}}},
-        {"flag", 6, {{2, "returned"}}},
-        {"flag", 6, {{2, "captured"}}},
+        {"flag", 7, {{2, "grabbed"}}},
+        {"flag", 7, {{2, "dropped"}}},
+        {"flag", 7, {{2, "thrown"}}},
+        {"flag", 7, {{2, "returned"}}},
+        {"flag", 7, {{2, "captured"}}},
         {"buckler_block", 10, {{5, chaingun}}},
     };
     ASSERT_EQ(lines.size(), expected.size()) << trace;
@@ -1074,6 +1075,8 @@ TEST(AppendTraceTest, EveryEventLineHasItsDocumentedFieldCountAndTokenColumns) {
     EXPECT_EQ(lines[12][3], "2");
     EXPECT_EQ(lines[12][4], "1");
     EXPECT_EQ(lines[12][5], "2");
+    EXPECT_EQ(lines[12][6], "-1");  // a flag without a zone
+    EXPECT_EQ(lines[16][6], "3");
 }
 
 // -- firstDivergingTick / firstDivergingSignature ------------------------------------------------

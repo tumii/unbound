@@ -1,24 +1,28 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // The route library's leg rules and run stepper on flatFlagCourse: isFinalLeg, legTarget,
-// startRouteRun, stepRouteRun, and the stepper's equivalence with rollRoute's trace.
+// startRouteRun, stepRouteRun, and the stepper's equivalence with rollRoute's trace; and a run on
+// the baked maps/ubdev_side_base.map.ubd.
 
 #include "src/unbound/route/route_follow.hpp"
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/route/route.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "tools/route_search/route_search.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
@@ -189,6 +193,39 @@ TEST_P(StartRouteRunTeams, RunnerIsAirborneAtRestAboveTheSpawn) {
 }
 
 INSTANTIATE_TEST_SUITE_P(BothTeams, StartRouteRunTeams, ::testing::Values(1, 2));
+
+// Smoke: the side-base map baked from its manifest at build time, into a run. Its zone flag is not
+// there to pick up, at the start or after a step.
+TEST(StartRouteRunSideBase, TheRunHoldsTheTwoTeamFlagsAtHomeAndNoZoneFlag) {
+    GameMap const map = loadMap("maps/ubdev_side_base.map.ubd");
+    std::vector<FlagState> team_flags = initialFlags(map);
+    ASSERT_EQ(
+        std::erase_if(team_flags,
+                      [](FlagState const& f) { return f.spawn.zone_index != k_flag_no_zone; }),
+        1u)
+        << "the map has a zone flag";
+    ASSERT_EQ(team_flags.size(), 2u);
+
+    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        SCOPED_TRACE(int{team});
+        std::optional<RouteStands> const stands = routeStands(map, team);
+        ASSERT_TRUE(stands.has_value());
+        Route route = makeRoute(team, 0, 0);
+        route.spawn_x_mm = stands->own.x_mm;
+        route.spawn_y_mm = stands->own.y_mm;
+
+        RouteRun run = startRouteRun(map, route);
+        expectSameFlags(team_flags, run.world.flags);
+        for (FlagState const& flag : run.world.flags) {
+            EXPECT_EQ(flag.spawn.zone_index, k_flag_no_zone);
+            EXPECT_EQ(flag.live.phase, FlagPhase::k_home);
+        }
+
+        (void)stepRouteRun(map, route, &run);
+        EXPECT_NE(routeRunner(run), nullptr);
+        EXPECT_EQ(run.world.flags.size(), 2u);
+    }
+}
 
 TEST(RouteRunner, IsTheEgoAgentAfterStart) {
     RouteRun const run = startRouteRun(course(), makeRoute(1, 0, 0));

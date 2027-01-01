@@ -762,32 +762,6 @@ TEST(AgentEntryCodingTest, ABaseDifferingOnlyInAnAgentTheTargetLacksStillDecodes
     }
 }
 
-// A capture changes only a zone flag's owner: the delta carries it, and a world decoded from the
-// rebuilt records has it.
-TEST(AgentEntryCodingTest, AChangedZoneFlagOwnerReachesTheReceiverThroughADelta) {
-    WorldState w = makeCrowd();
-    FlagState flag;
-    flag.spawn.team_id = 0;
-    flag.spawn.zone_index = 3;
-    w.flags = {flag, flag};
-    SnapshotRecords const base = snapshotRecords(w, k_net, nullptr, 1);
-    w.flags[1].live.owner_team = 2;
-    SnapshotRecords const target = snapshotRecords(w, k_net, nullptr, 1);
-    ASSERT_NE(base, target);
-
-    for (AgentEntryCoding c : k_codings) {
-        SCOPED_TRACE(static_cast<int>(c));
-        SnapshotRecords const rebuilt =
-            decodeRecordDelta(base, encodeRecordDelta(base, target, c), c);
-        WorldState const got = deserializeWorldState(joinSnapshotRecords(rebuilt));
-        ASSERT_EQ(got.flags.size(), 2U);
-        EXPECT_EQ(got.flags[0].live.owner_team, 0);
-        EXPECT_EQ(got.flags[1].live.owner_team, 2);
-        EXPECT_EQ(got.flags[0].spawn.zone_index, 3);
-        EXPECT_EQ(got.flags[1].spawn.zone_index, 3);
-    }
-}
-
 // ---- One entry, one body, the heads ----
 
 SnapshotRecord const* firstWithKey(std::vector<SnapshotRecord> const& records, std::uint64_t key) {
@@ -995,6 +969,32 @@ TEST(RecordEntryTest, HeadsNeedTheTargetsAndHoldTheBasesWhenItReads) {
         ASSERT_TRUE(heads->base.has_value());
         EXPECT_EQ(heads->base, readSnapshotHead(base));
         EXPECT_EQ(heads->target, readSnapshotHead(target));
+    }
+}
+
+// A capture changes only a zone flag's owner: the delta carries it, and a world decoded from the
+// rebuilt records has it.
+TEST(RecordEntryTest, AChangedZoneFlagOwnerReachesTheReceiverThroughADelta) {
+    WorldState w = makeCrowd();
+    FlagState flag;
+    flag.spawn.team_id = 0;
+    flag.spawn.zone_index = 3;
+    w.flags = {flag, flag};
+    SnapshotRecords const base = snapshotRecords(w, k_net, nullptr, 1);
+    w.flags[1].live.owner_team = 2;
+    SnapshotRecords const target = snapshotRecords(w, k_net, nullptr, 1);
+    ASSERT_NE(base, target);
+
+    for (AgentEntryCoding c : k_codings) {
+        SCOPED_TRACE(static_cast<int>(c));
+        SnapshotRecords const rebuilt =
+            decodeRecordDelta(base, encodeRecordDelta(base, target, c), c);
+        WorldState const got = deserializeWorldState(joinSnapshotRecords(rebuilt));
+        ASSERT_EQ(got.flags.size(), 2U);
+        EXPECT_EQ(got.flags[0].live.owner_team, 0);
+        EXPECT_EQ(got.flags[1].live.owner_team, 2);
+        EXPECT_EQ(got.flags[0].spawn.zone_index, 3);
+        EXPECT_EQ(got.flags[1].spawn.zone_index, 3);
     }
 }
 

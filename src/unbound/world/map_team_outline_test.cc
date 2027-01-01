@@ -147,11 +147,20 @@ TEST(MapTeamOutlineParse, AnyOtherValueThatIsNoColourFails) {
     }
 }
 
-TEST(MapTeamOutlineParse, TeamFailsInAFeatureBlock) {
-    expectParseError(
-        manifestWith(R"("features": [{"look": "rock", "blocks": [)" + box(0, 0) + ", " +
-                     box(5000, 0, k_team) + "]}]"),
-        R"(manifest.features[0].blocks[1]: "outline_color": "team" is not supported in a feature block)");
+TEST(MapTeamOutlineParse, AnyStringFailsInAFeatureBlock) {
+    for (std::string const value : {"\"team\"", "\"Team\"", "\"\""}) {
+        SCOPED_TRACE(value);
+        expectParseError(
+            manifestWith(R"("features": [{"look": "rock", "blocks": [)" + box(0, 0) + ", " +
+                         box(5000, 0, ", \"outline_color\": " + value) + "]}]"),
+            R"(manifest.features[0].blocks[1]: "outline_color" must be a colour in a feature block)");
+    }
+}
+
+TEST(MapTeamOutlineParse, AColourParsesInAFeatureBlock) {
+    EXPECT_EQ(parseErrorOf(manifestWith(R"("features": [{"look": "rock", "blocks": [)" +
+                                        box(0, 0, R"(, "outline_color": [1, 0, 0, 1])") + "]}]")),
+              "");
 }
 
 TEST(MapTeamOutlineParse, TeamFailsOnAFeatureOfEveryForm) {

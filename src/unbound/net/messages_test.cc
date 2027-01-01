@@ -221,7 +221,10 @@ WorldState makeCrowdedWorld(std::size_t flag_count) {
 // The Welcome's world is the recipient's own agent (loadout included), the flags and the head
 // fields; nothing else of the crowded world.
 TEST(MessagesTest, WelcomeWorldHoldsOnlyTheRecipientTheFlagsAndTheHeadFields) {
-    WorldState const host = makeCrowdedWorld(2);
+    WorldState host = makeCrowdedWorld(2);
+    host.flags[1].spawn.team_id = 0;  // an owned zone flag
+    host.flags[1].spawn.zone_index = 3;
+    host.flags[1].live.owner_team = 2;
     std::uint64_t const recipient = 22;
     PlayerState const& mine = host.agents[recipient - 1];
     ASSERT_EQ(mine.spawn.agent_id, recipient);
@@ -248,6 +251,8 @@ TEST(MessagesTest, WelcomeWorldHoldsOnlyTheRecipientTheFlagsAndTheHeadFields) {
     ASSERT_EQ(got.flags.size(), host.flags.size());
     for (std::size_t i = 0; i < host.flags.size(); ++i) {
         EXPECT_EQ(got.flags[i].spawn.team_id, host.flags[i].spawn.team_id);
+        EXPECT_EQ(got.flags[i].spawn.zone_index, host.flags[i].spawn.zone_index);
+        EXPECT_EQ(got.flags[i].live.owner_team, host.flags[i].live.owner_team);
         EXPECT_EQ(toMillimeters(got.flags[i].spawn.stand.x),
                   toMillimeters(host.flags[i].spawn.stand.x));
         EXPECT_EQ(toMillimeters(got.flags[i].live.position.y),
