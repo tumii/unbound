@@ -139,11 +139,11 @@ What the code already does, so no piece rebuilds it:
 
 ## In flight (orchestrator)
 
-A coder on that failure, in a worktree of its own (`git worktree list`), branched from this commit.
+Nothing. Every piece is merged.
 
 ## Resume here (orchestrator)
 
-The branch end is under way. Done: `main` merged in, unit gate green (1236 of 1236), docs reconciled (both held playtest steps stay and go into `PLAYTEST.md` at the merge, for two retired ones), game version 2653D cut, `.smoke-deferred` deleted. Blocking, before the cloud gate: `ClientSideBaseTest` in `side_base_session_test` fails in about 2 % of runs under load, always in `changeToDuelAndJoin` (the client never shows duel without a body within 10 s). Repeat it with `bazel test --runs_per_test=60 --local_test_jobs=40 --jobs=40 --local_resources=cpu=40` beside 24 busy loops. Cause unknown: a test assumption, or a client that stays on the old match after a mode change. Then: the cloud gate on the branch head (`gh run list --workflow gate.yml --branch feature/capture-zones --limit 1`), a red one goes to a coder on the branch; then the developer's word for the merge into `main`. One check is open for the developer: that the new lost-pick tests in `session/side_base_session_test.cc` fail when `pickStillUsable` always says true (run log, O14). The visual fidelity session (`free-12-21`) offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`).
+The branch end is under way. Done: `main` merged in, unit gate green (1236 of 1236), docs reconciled (both held playtest steps stay and go into `PLAYTEST.md` at the merge, for two retired ones), game version 2653D cut, `.smoke-deferred` deleted. Next: the cloud gate on the branch head (`gh run list --workflow gate.yml --branch feature/capture-zones --limit 1`), a red one goes to a coder on the branch; then the developer's word for the merge into `main`. One check is open for the developer: that the new lost-pick tests in `session/side_base_session_test.cc` fail when `pickStillUsable` always says true (run log, O14). The visual fidelity session (`free-12-21`) offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`).
 If `main` has to be merged in again and the merge touches `.claude/skills`, which the sandbox protects, the developer runs `git -C .claude/worktrees/capture-zones merge main`.
 
 ## Leftovers (orchestrator)
