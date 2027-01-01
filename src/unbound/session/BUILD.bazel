@@ -1998,6 +1998,20 @@ cc_test(
     ],
 )
 
+# A joined client's last team choice, repeated to a host that no longer knows it; pure, SDL-free.
+cc_library(
+    name = "team_memory",
+    srcs = ["team_memory.cpp"],
+    hdrs = ["team_memory.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:messages",
+        "//unbound/game:game_mode",
+        "//unbound/game:mode_change",
+        "//unbound/game:player_role",
+    ],
+)
+
 # A joined client's retry of a spawn request whose Welcome never came; pure, SDL-free.
 cc_library(
     name = "spawn_retry",
