@@ -1,6 +1,6 @@
 # Unattended run, from 2027-01-01
 
-Next: D6, O4
+Next: D6, O5
 
 The developer went unattended after the spawn marker merge. His words: coordinate with the capture zones planner for new plans (tell it when parts of its runway merged), and with the visual fidelity session when a calm machine is needed; he hopes no large smoke run is needed soon.
 
@@ -17,6 +17,7 @@ The developer went unattended after the spawn marker merge. His words: coordinat
 - O1 `feature/capture-zones` needs `main` merged in before its end. The merge changes files under `.claude/skills`, which my sandbox keeps read-only, and I may not go around that. One command from the repo root does it, when no agent works on that branch: `git -C .claude/worktrees/capture-zones merge main`. The first pieces can run without it.
 - O2 To playtest: P-HUD-68, the large scoreboard on Shift+Tab, with game version 2653C on every machine.
 - O3 The last debt-critic audit was on 2026-12-06, more than two weeks ago; I can run one on your word.
+- O4 Two finished worktrees cannot be removed without force: the sandbox left an empty `.vscode` in each. Nothing in them is needed, both branches are merged. `git worktree remove --force .claude/worktrees/agent-ad4ab5f33d2cfff1b` and the same for `agent-a41016a8ec4836ceb`; later ones are added here.
 
 ## Plans
 
@@ -45,5 +46,12 @@ Runs: coder 34 calls, 29 min; tester 73, 18 min; reviewer 26, 3 min; 17 files.
 
 Maps can declare a neutral zone captured by flag, the editor edits it, and `ubdev_side_base` is the internal test map; nothing changes in play yet. No fix round; the tester's JavaScript tests and three header gaps went through the coder before the review.
 MERGED db1bd9b4a into the feature branch; the merged tree equals the reviewed one: unit stage green (1218), the other three gates green. Smoke deferred to the branch end.
-Checklist (on the branch): STATUS unchanged (names no map format number); status/maps.md and status/modes.md touched; issues unchanged (five leftovers in the runway for the cleanup plan); PLAYTEST unchanged (the plan has no step); KEYS unchanged; MAP touched (`spawn_zone.hpp`); plan, worktree and branch removed; runway state rewritten.
+Checklist (on the branch): STATUS unchanged (names no map format number); status/maps.md and status/modes.md touched; issues unchanged (five leftovers in the runway for the cleanup plan); PLAYTEST unchanged (the plan has no step); KEYS unchanged; MAP touched (`spawn_zone.hpp`); plan removed, runway state rewritten; worktree and branch still there (O4).
 Runs: coder 52 calls, about 100 min (one full rebuild with two jobs); tester 55, 9 min; reviewer 25, 2 min; 23 files.
+
+### Capture zones piece 2: the flag and its owner (feature/capture-zones)
+
+A side base's flag remembers the team that brought it home; that team cannot take it, the enemy can, and the stand senses enemies for its owner. Snapshot format 91; both kernel hashes moved through the layout alone. No fix round; the review names readers for piece 4, all in the runway.
+MERGED 8883af23e into the feature branch; only plan files differ from the reviewed tree: unit stage green (1219), the other three gates green. Smoke deferred to the branch end.
+Checklist (on the branch): STATUS touched (version block); status/simulation.md and status/maps.md touched; issues unchanged (leftovers in the runway); PLAYTEST, KEYS unchanged (nothing seeds the flag in a match yet); MAP unchanged (no header added or moved); plan removed, runway state rewritten; worktree and branch: O4.
+Runs: coder 47 calls, 73 min; tester 56, 11 min; reviewer 33, 3 min; 23 files.
