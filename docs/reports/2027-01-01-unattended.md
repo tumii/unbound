@@ -1,16 +1,16 @@
 # Unattended run, from 2027-01-01
 
-Next: D8, O14
+Next: D8, O15
 
 The developer went unattended after the spawn marker merge. His words: coordinate with the capture zones planner for new plans (tell it when parts of its runway merged), and with the visual fidelity session when a calm machine is needed; he hopes no large smoke run is needed soon.
 
-## Resume here (cold start, written 2027-01-01 about 19:00)
+## Resume here (cold start, updated 2027-01-01 about 19:50)
 
 Usage is nearly spent until about 22:00; the developer wants no parallel agents before the reset. He allows the whole machine (pass 16 jobs on the command line; `.bazelrc.local` still says half); the visual fidelity session `free-12-21` is paused and has nothing running.
 
 1. Done: the model viewer engine is merged into `main` (entry under Plans).
-2. **Capture zones, second cleanup** (`PLAN-capture-zones-cleanup.md`, on `feature/capture-zones`): worktree `agent-a6527f845c8d06f7e`, base 117a1f140, steps 1 to 3 of 4 committed (e50fe872e). Its coder was stopped while it waited; step 4 (comments, `team_outline.cpp`, the first four points "From piece 5" in the runway) lies there staged, uncommitted and not yet built or tested (10 files): check it, build, commit. Then the one full cached unit run and the three other gates, tester, reviewer, merge into the feature branch. The plan names three issue files to file at its merge.
-3. Then, one after the other: the capture zones branch end (runway, "Branch end": docs reconciliation, new `k_game_versions` row, cloud gate with smoke, the developer's word for the merge into `main`) and `PLAN-model-viewer-page.md` (needs 1 merged).
+2. Done: the second capture zones cleanup is merged into `feature/capture-zones`; every piece of that branch is in.
+3. Next, one after the other: the capture zones branch end (runway, "Resume here": `main` merged in again, docs reconciliation, new `k_game_versions` row, cloud gate with smoke, the developer's word for the merge into `main`) and `PLAN-model-viewer-page.md`.
 4. `feature/hud-editor` exists (worktree `hud-editor`) and waits for its runway from `planner-12-31-aux`. `PLAN-shadow-edges.md` waits until visual fidelity is in `main` (O8).
 
 Test rule: `bazel test --config=quiet //...`, cached; smoke only at a series end.
@@ -40,6 +40,7 @@ Test rule: `bazel test --config=quiet //...`, cached; smoke only at a series end
 - O11 The model viewer engine is implemented, tested (1223/1223) and reviewed on `worktree-agent-ab00b33a03b3ecfdb` (7b775e84e), but not merged: it takes 27 to 32 s to start on a busy machine and the plan's gate allows 10 s. 23 s of that build the nine male suits with backpack; `--model-shot` on `main` starts equally slowly. Sent to the planner as BLOCKED; the timing gate has not run yet. On the visual fidelity branch the same suit build takes 0.25 s and a whole scene viewer start 6 s (its own measurement), and the planner reports the developer's decision: accept the long start behind a loading text, limit 60 s until that branch is in `main`, then 10 s again. Next: the engine takes over the new limits, then the timing gate.
 - O12 The engine's coder deleted `/tmp/claude-1000/o`, a file it had not created. Older agents used that path for scratch output on 22 and 23 December; whose file it was is not known, and it cannot be restored.
 - O13 Done with O1 and O4. Still open: `agent-afc66835bef73bd18` is merged into `main` and clean, but not from this session; the other old worktrees hold unmerged or uncommitted work.
+- O14 One check for you: the new tests for a lost spawn pick in a duel (host and client) should fail without the fix. The tester's guard blocked the temporary edit that shows it, so it was not run. To run it: in `src/unbound/session/session_agent.cpp` let `pickStillUsable` return true, run `//src/unbound/session:side_base_session_test`, expect three failures ("AfterADeathInADuelsWarmup..." with a lost pick), then undo the edit. Also yours: the worktrees `agent-ab00b33a03b3ecfdb` and `agent-a6527f845c8d06f7e` are merged, but git refuses to remove them because of an empty `.vscode` placeholder of the sandbox (`git worktree remove --force` takes them).
 
 ## Plans
 
@@ -156,3 +157,10 @@ Runs: coder_low 89 calls, 99 min; tester 37, 7 min; reviewer_low 21, 2 min; 35 f
 MERGED 4e6e5ea91; unit stage green (1223 tests pass), the other three gates green. No smoke coverage (D2).
 Checklist: STATUS unchanged (its summary holds); status/config.md touched (live model viewer); issues touched (27-01-01-07 filed, 26-10-18-08 stays open); PLAYTEST unchanged (the plan has no step; 875 open, 0 added, 0 retired); KEYS unchanged; MAP touched (serve, app, tools/bench); plan, worktree and branch removed.
 Runs: 27 files; the agents' counts were not kept.
+
+### Capture zones cleanup, play (feature/capture-zones)
+
+A player whose picked side base is gone is no longer refused once per second after a change to duel, the old map's side bases are forgotten at a map change, and players do not see a side base that the running mode cannot capture. One round for tests and comments: the host and client duel tests did not reach the fix; the new ones let the player die in warmup, but that they fail without the fix was not shown (O14). The review was not repeated, since no code changed.
+MERGED 8812fca93 into the feature branch, tree equal to the tested one: unit stage green (1232), the other three gates green. Smoke deferred to the branch end.
+Checklist (on the branch): STATUS unchanged (its summary holds); status/modes.md touched; issues touched (27-01-01-08 to -11 filed); PLAYTEST, KEYS unchanged; MAP touched (`zone_flag_mode`); plan deleted, runway state rewritten; worktree: O14.
+Runs: coder not kept; tester 96 + 8 calls, 12 + 5 min; reviewer 21, 2 min; 39 files.
