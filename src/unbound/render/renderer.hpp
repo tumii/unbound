@@ -234,7 +234,7 @@ void drawRubberPatches(SDL_Renderer* renderer, Camera const& camera, Slice const
 ///   `weaponAimOf(holder, scene.aim_clamp).frame`. The held pose takes the zero body motion
 ///   (`BodyMotion{}`): the 2D view resolves no body motion.
 /// \detail The stand/socket/pole draw in a neutral grey (a stand has no owner); the patch draws
-///   in `paletteTeam(palette, flag.spawn.team_id).effect` (opaque). A stand or flag whose footprint
+///   in `paletteTeam(palette, flagTeam(flag)).effect` (opaque). A stand or flag whose footprint
 ///   the slice line misses is skipped entirely, same as a map structure. Call after
 ///   drawDeployableSlices, before agents. `now` is the published world tick a carried flag's hand
 ///   pose reads, with the flag's entry of `scene.flag_presentation` (a default one when missing).

@@ -61,6 +61,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
+#include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent.hpp"
@@ -2072,7 +2073,7 @@ void drawCompassElement(HudState const& hud_state, ColorPalette const& palette,
                           static_cast<double>(toMillimeters(snapshot.live.body.position.y));
         // A flag within 1 m horizontally has no meaningful bearing to point at.
         if (std::sqrt(dx * dx + dy * dy) < 1000.0) continue;
-        targets.push_back(render::CompassTarget{std::atan2(dy, dx), flag.spawn.team_id});
+        targets.push_back(render::CompassTarget{std::atan2(dy, dx), flagTeam(flag)});
     }
     double const fov_rad = hud_state.fov_deg * std::numbers::pi / 180.0;
     std::vector<render::CompassMark> const marks =

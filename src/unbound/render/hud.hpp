@@ -154,8 +154,8 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   s" while free, nothing while home. `compass` requires `hud_state.world_hud &&
 ///   hud_state.has_player_state && hud_state.compass_yaw_rad && hud_state.flags != nullptr &&
 ///   !hud_state.slice_view` (hidden in every clamped-slice frame) and draws render/
-///   compass_layout.hpp's `compassMarks` (heading ticks plus one target per flag, in its team's
-///   effect colour). `announce` requires `hud_state.gameplay_hud` and draws
+///   compass_layout.hpp's `compassMarks` (heading ticks plus one target per flag, in its
+///   flagTeam's effect colour). `announce` requires `hud_state.gameplay_hud` and draws
 ///   `hud_state.announcements` (newest first) stacked downward from the element's own anchor, each
 ///   line's colour by `AnnouncementTone` (its own `HudElement::color` is ignored) with a 1px black
 ///   halo. `player_list` requires `hud_state.world_hud && hud_state.spectator_rows != nullptr` and
