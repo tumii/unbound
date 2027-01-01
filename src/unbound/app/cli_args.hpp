@@ -28,10 +28,12 @@ namespace unbound::app {
 //   unbound-client --replay FILE -> watch a recorded replay file
 //   unbound-client --model-shot FLAGS... -> render one model shot to a PNG and exit (the
 //                                    configure page's model viewer runs this as a child)
+//   unbound-client --model-view FLAGS... -> serve live model frames over loopback HTTP from one
+//                                    hidden renderer until nobody asks for them
 // `unbound-server` is that same --serve role as its own SDL-free binary, and
 // ignores the modes it cannot play.
 // The map is loaded locally on both ends (not sent); only agent state crosses.
-enum class NetMode { k_local, k_host, k_client, k_serve, k_replay, k_model_shot };
+enum class NetMode { k_local, k_host, k_client, k_serve, k_replay, k_model_shot, k_model_view };
 
 struct NetConfig {
     NetMode mode = NetMode::k_local;
@@ -54,6 +56,9 @@ struct NetConfig {
     /// --model-shot: every argv entry after the flag, verbatim (the shot's own flags, parsed by
     /// parseModelShotArgs); empty otherwise.
     std::vector<std::string> model_shot_args;
+    /// --model-view: every argv entry after the flag, verbatim (the viewer's own flags, parsed by
+    /// parseModelViewerArgs); empty otherwise.
+    std::vector<std::string> model_view_args;
     /// --capture and every --capture-* flag (offline replay capture), each followed by the argv
     /// entry after it when there is one, verbatim and in argv order; parsed by
     /// parseCaptureOptions (app/replay_capture.hpp). Empty when no such flag was given.
@@ -72,8 +77,8 @@ struct NetConfig {
     /// --profile-seconds: quit after this many seconds of frames; nullopt = run until closed.
     std::optional<int> profile_seconds;
     /// True when argv named what to do: --host, --connect, --serve, --configure, --map-editor,
-    /// --tutorial, --play, --replay or --model-shot. False for a bare launch (and for option-only
-    /// launches such as --port 7788).
+    /// --tutorial, --play, --replay, --model-shot or --model-view. False for a bare launch (and for
+    /// option-only launches such as --port 7788).
     bool explicit_mode = false;
 };
 
@@ -89,9 +94,10 @@ struct NetConfig {
 ///   alongside an incompatible mode flag); `--play` selects nothing beyond the k_local default --
 ///   it only sets explicit_mode. `--model-shot` sets mode k_model_shot and explicit_mode and ends
 ///   the scan: every later argv entry is copied verbatim into model_shot_args (none of them is
-///   read as a flag of this parser, none is warned about). Any of --host/--connect/--serve/
-///   --configure/--map-editor/--tutorial/--play/--replay/--model-shot appearing in the scanned argv
-///   sets explicit_mode true; --port, --config-dir and
+///   read as a flag of this parser, none is warned about); `--model-view` does the same with mode
+///   k_model_view and model_view_args. Any of --host/--connect/--serve/--configure/--map-editor/
+///   --tutorial/--play/--replay/--model-shot/--model-view appearing in the scanned argv sets
+///   explicit_mode true; --port, --config-dir and
 ///   --config alone do not. `--profile-out DIR` consumes the next entry into profile_out; a
 ///   trailing `--profile-out` leaves profile_out empty and warns. `--profile-seconds N` consumes
 ///   the next entry and accepts a decimal integer 1..86400 into profile_seconds; anything else
@@ -119,8 +125,8 @@ struct NetConfig {
 ///   (the first-start wizard) first.
 /// \detail Returns `parsed` with `configure_first = true` when `setup_needed &&
 ///   !parsed.explicit_mode`; otherwise returns `parsed` unchanged. An explicit mode flag
-///   (--host, --connect, --serve, --play, --tutorial, --replay, --configure, --map-editor) always
-///   wins.
+///   (--host, --connect, --serve, --play, --tutorial, --replay, --configure, --map-editor,
+///   --model-shot, --model-view) always wins.
 ///   Composes with applyPortableDefaults in either order. Pure.
 [[nodiscard]] NetConfig applyFirstStartGuard(NetConfig parsed, bool setup_needed);
 

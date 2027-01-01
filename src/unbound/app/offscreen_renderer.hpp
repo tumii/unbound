@@ -34,6 +34,7 @@ class OffscreenRenderer {
     ///   throwing), after printing "<tag>: <step> failed: <reason>" to stderr and undoing the steps
     ///   that succeeded. `create` returns null, after the same stderr line, when `backend` is not
     ///   in this build, as for any other failed step.
+    /// \pre `map` outlives the returned renderer, which reads it in every frame.
     [[nodiscard]] static std::unique_ptr<OffscreenRenderer> create(
         std::string const& tag, GameMap const& map, int width, int height,
         OffscreenBackend backend = OffscreenBackend::k_3d,

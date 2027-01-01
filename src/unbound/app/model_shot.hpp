@@ -10,8 +10,11 @@
 
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/camera_pose.hpp"
+#include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 
 // The client's `--model-shot` mode: one suit on the viewer stage's pillar, posed for a while, drawn
@@ -23,8 +26,8 @@ namespace unbound::app {
 inline constexpr int k_model_shot_width_px = 1280;
 inline constexpr int k_model_shot_height_px = 720;
 
-/// \brief The world a model shot draws, on `viewerStageMap()`: one agent (id 1, team
-///   `spec.team`) standing at the origin on the pillar top (feet exactly at
+/// \brief The world a model shot draws, on `viewerStageMap()`: one agent (id `agent_id`,
+///   team `spec.team`) standing at the origin on the pillar top (feet exactly at
 ///   `spawnSurfaceHeight(viewerStageMap(), 0, 0)`, 1000 mm), with its loadout, the in-hand slot,
 ///   its view and a flag when asked.
 /// \detail The loadout is `loadoutFromTokens` of the spec's `loadout_tokens` with the suit
@@ -41,8 +44,8 @@ inline constexpr int k_model_shot_height_px = 720;
 ///   holder, its position and stand at the agent's feet; with 0 there is no flag and the arm item
 ///   is the loadout's. `world.rules.constraint` is `freeHeading()`, so the look's yaw turns the
 ///   suit (no slice clamp). Tick 0, not yet stepped. No saved loadout or config is read. Pure.
-/// \pre `modelShotSpecError(spec)` is empty.
-[[nodiscard]] WorldState buildModelShotWorld(ModelShotSpec const& spec);
+/// \pre `modelShotSpecError(spec)` is empty; `agent_id` is not 0 (a flag's holder 0 is nobody).
+[[nodiscard]] WorldState buildModelShotWorld(ModelShotSpec const& spec, std::uint64_t agent_id = 1);
 
 /// \brief The spec's conflicts the parser cannot see, against the loadout buildModelShotWorld
 ///   resolves: "in_hand arm needs an arm weapon and no flag" when `in_hand` is `k_arm` and the
@@ -71,14 +74,34 @@ inline constexpr int k_model_shot_height_px = 720;
 ///   parseModelShotArgs reject the rest).
 [[nodiscard]] CameraPose modelShotCamera(ModelShotSpec const& spec, PlayerState const& agent);
 
+/// \brief modelShotCamera, or nullopt when the two points, mapped with the agent's feet and yaw,
+///   are less than 1 mm apart.
+/// \detail Points the parsers accepted at about 1 mm can shrink below it under the yaw rotation's
+///   rounding. Pure.
+[[nodiscard]] std::optional<CameraPose> modelShotCameraIfDefined(ModelShotSpec const& spec,
+                                                                 PlayerState const& agent);
+
+/// \brief The scene of one model picture: `world`'s only agent as the ego in the third-person view
+///   from `camera`, with its flags, in the spec's suit model, armour, gender and colours.
+/// \detail `body_color` feeds the ego's player role and `effect_color` its effect role
+///   (`FrameSceneInput::ego_player`, `ego_effect`); the team role is `palette`'s for the agent's
+///   team. `snapshot_ns` is `world.tick`'s time and `pose_ns` and the scene's `now_ns` are
+///   `now_ns`; positions are the tick's. `death_debris` is false: a suit that is replaced does not
+///   fall apart. Everything else is as runModelShot documents. Pure.
+/// \pre `world` holds exactly one agent and came from buildModelShotWorld, stepped or not;
+///   0 <= now_ns - toNanos(world.tick) <= k_physics_tick_ns.
+[[nodiscard]] FrameScene modelShotScene(ModelShotSpec const& spec, WorldState const& world,
+                                        WorldPresentation const& presentation, std::int64_t now_ns,
+                                        CameraPose const& camera, ColorPalette const& palette);
+
 /// \brief The `--model-shot` mode: parses `args` with parseModelShotArgs, builds the world,
 ///   steps it `settle_ms * 1'000'000 / k_physics_tick_ns` physics ticks with stepWorld on the
 ///   stage feeding modelShotHoldInput every tick, then renders one 1280x720 frame in the
 ///   third-person view with modelShotCamera as the camera override and writes it as a PNG to the
 ///   `--out` path (parent directory created if absent). The picture is the suit alone: the spec's
-///   suit model, mesh armour and colours, no HUD, no debug panel, no nameplate or health bar, no
-///   flag CAPTURE/RETURN markers (the HUD state is drawn with `overlays_hidden`, which hides the
-///   HUD and every world overlay).
+///   suit model, mesh armour, gender and colours, no HUD, no debug panel, no nameplate or health
+///   bar, no flag CAPTURE/RETURN markers (the HUD state is drawn with `overlays_hidden`, which
+///   hides the HUD and every world overlay).
 /// \todo ISSUE 26-10-18-08 Model shot: framing leftover
 /// \detail Every diagnostic line is written to `err` (the caller passes std::cerr for the real
 ///   mode). Returns 0 on success; 2 for a bad spec, after writing "model-shot: <parser message>"

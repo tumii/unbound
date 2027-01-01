@@ -123,6 +123,36 @@ cc_test(
     ],
 )
 
+# The live model viewer's loopback HTTP server: kept-open connections served from the caller's loop,
+# for the pages of one configure panel on another port.
+cc_library(
+    name = "frame_server",
+    srcs = ["frame_server.cpp"],
+    hdrs = ["frame_server.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":request_guard",
+        "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
+        "//src/unbound/platform:socket_types",
+    ],
+)
+
+# The server and its clients in one process over loopback; skipped where loopback TCP is missing.
+cc_test(
+    name = "frame_server_test",
+    srcs = ["frame_server_test.cc"],
+    tags = ["requires-network"],
+    deps = [
+        ":frame_server",
+        "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
+        "//src/unbound/platform:socket_types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The configure page's routes tab: the route file listing, a map's stands and a route's rollout
 # through the route follower, as JSON text.
 cc_library(
@@ -370,6 +400,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/common:fundamental_types",
+        "//unbound/common:gender",
         "//unbound/common:suit",
     ],
 )
@@ -379,6 +410,7 @@ cc_test(
     srcs = ["model_shot_spec_test.cc"],
     deps = [
         ":model_shot_spec",
+        "//unbound/common:gender",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

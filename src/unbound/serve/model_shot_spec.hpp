@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "unbound/common/fundamental_types.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
 // One model shot of the configure page's model viewer: what to draw and from where. The panel
@@ -20,6 +21,7 @@
 //   suit          light | medium | heavy (suit::suitFromName)         medium
 //   suit_model    capsule | body | mesh                              mesh
 //   mesh_armor    true | false                                       true
+//   gender        male | female (genderFromName)                     male
 //   melee            a loadout token [a-z0-9_]+                      default
 //   weapon_1..4      a loadout token [a-z0-9_]+                      default
 //   arm_item         a loadout token [a-z0-9_]+                      default
@@ -71,6 +73,7 @@ struct ModelShotSpec {
     suit::SuitType suit = suit::SuitType::k_medium;
     std::string suit_model = "mesh";  ///< "capsule" | "body" | "mesh"
     bool mesh_armor = true;
+    Gender gender = Gender::k_male;  ///< the body the suit is drawn with
     /// The values of `k_model_loadout_keys`, in that order; "default" unless given.
     std::array<std::string, 9> loadout_tokens{"default", "default", "default", "default", "default",
                                               "default", "default", "default", "default"};
@@ -100,14 +103,14 @@ struct ModelShotSpec {
 [[nodiscard]] std::variant<ModelShotSpec, std::string> parseModelShotText(std::string_view text);
 
 /// \brief The child's argv for `spec`: `--<key>` followed by its value for every key in table
-///   order (22 keys, 44 tokens), values printed so parseModelShotArgs returns an equal spec.
-/// \detail suit and suit_model as their words, mesh_armor "true"/"false", loadout tokens as stored,
-///   in_hand as its word, team as its team word (merc | core | deep), flag as its flag
-///   word (none | core | deep), integers in decimal,
-///   colours as uppercase RRGGBB without '#', doubles with `%.17g`, points as three `%.17g`
-///   values joined by ','. Never contains `--out`.
-/// \pre `spec.team` and `spec.flag_team` are in [0, 2] and `spec.in_hand` is a named enumerator
-///   (the parsers only produce such specs); anything else is undefined.
+///   order (23 keys, 46 tokens), values printed so parseModelShotArgs returns an equal spec.
+/// \detail suit and suit_model as their words, mesh_armor "true"/"false", gender as its
+///   genderName, loadout tokens as stored, in_hand as its word, team as its team word (merc | core
+///   | deep), flag as its flag word (none | core | deep), integers in decimal, colours as uppercase
+///   RRGGBB without '#', doubles with `%.17g`, points as three `%.17g` values joined by ','. Never
+///   contains `--out`.
+/// \pre `spec.team` and `spec.flag_team` are in [0, 2], `spec.in_hand` and `spec.gender` are named
+///   enumerators (the parsers only produce such specs); anything else is undefined.
 [[nodiscard]] std::vector<std::string> modelShotArgs(ModelShotSpec const& spec);
 
 /// \brief Parses `--<key> <value>` pairs (the same keys and value rules as parseModelShotText),
