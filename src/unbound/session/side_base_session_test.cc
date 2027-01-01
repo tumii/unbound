@@ -73,6 +73,8 @@ constexpr suit::SuitType k_suit = suit::SuitType::k_medium;
 
 // Everything lies on y = 0, the slice a host starts clamped to.
 constexpr double k_home_x_mm = -4600.0;
+// Also a home pick, away from the middle of the area, where the host's default pick goes.
+constexpr double k_off_centre_x_mm = -2500.0;
 constexpr double k_spot_x_mm = 20'000.0;
 // Still in team 1's area, in reach of the near map's zone flag and of team 1's stand.
 constexpr double k_capture_x_mm = -650.0;
@@ -184,10 +186,79 @@ struct Player {
         r.initial_state = makeSpawnState(map, x_mm, y_mm, r.loadout, hold);
         respawn.publish(r);
     }
+    void die() { suicide.publish(SuicideRequest{++ids}); }
     void say(std::string text) {
         chat.publish(ChatRequest{++ids, ChatScope::k_all, std::move(text)});
     }
 };
+
+// --- a death in the warmup of a duel --------------------------------------------------------
+
+// The promotion gives the player the host's default body at once. Only its death leaves the session
+// with a promoted player without a body, who is given the remembered pick or nothing.
+
+// How a test follows one player: `await` until a view holds, `pass` a time, `view` now.
+struct Watch {
+    std::function<bool(std::function<bool(SessionView const&)> const&)> await;
+    std::function<void(milliseconds)> pass;
+    std::function<SessionView()> view;
+};
+
+bool standsAt(SessionView const& v, double x_mm) {
+    return v.local.has_body &&
+           std::abs(static_cast<double>(toMillimeters(v.local.state.live.body.position.x)) - x_mm) <
+               100.0;
+}
+
+void dieOfTheDefaultBody(Player& player, Watch const& watch, GameMap const& map) {
+    ASSERT_TRUE(watch.await([&](SessionView const& v) {
+        return v.local.has_body && !inSideBase(map, v.local.state) &&
+               v.match.phase == MatchPhase::k_warmup;
+    })) << "the host's ladder places its default pick";
+    ASSERT_FALSE(standsAt(watch.view(), k_off_centre_x_mm)) << "test setup: it is the home pick";
+    std::uint32_t const deaths = watch.view().local_death.count;
+    player.die();
+    ASSERT_TRUE(watch.await([&](SessionView const& v) {
+        return v.local_death.count == deaths + 1;
+    })) << "test setup: no death";
+}
+
+void expectALostPickStaysForgotten(Player& player, Watch const& watch, GameMap const& map) {
+    ASSERT_NO_FATAL_FAILURE(dieOfTheDefaultBody(player, watch, map));
+    watch.pass(300ms);  // the death's own refusal
+    SessionView const dead = watch.view();
+    ASSERT_FALSE(dead.local.has_body);
+
+    watch.pass(k_watch);
+
+    SessionView const after = watch.view();
+    ASSERT_EQ(after.match.phase, MatchPhase::k_warmup) << "test setup";
+    EXPECT_EQ(lostLines(after), lostLines(dead));
+    EXPECT_EQ(after.local.respawn_refusals, dead.local.respawn_refusals);
+    EXPECT_FALSE(after.local.has_body) << "it picks on the spawn screen";
+
+    player.askForBody(map, k_off_centre_x_mm, 0.0, k_long_hold);
+    EXPECT_TRUE(watch.await([](SessionView const& v) { return standsAt(v, k_off_centre_x_mm); }))
+        << "a new pick works at once";
+    EXPECT_EQ(watch.view().local.respawn_refusals, dead.local.respawn_refusals);
+}
+
+void expectTheHomePickIsReplayedOnce(Player& player, Watch const& watch, GameMap const& map) {
+    ASSERT_NO_FATAL_FAILURE(dieOfTheDefaultBody(player, watch, map));
+    ASSERT_TRUE(watch.await([](SessionView const& v) { return standsAt(v, k_off_centre_x_mm); }))
+        << "the pick is replayed without a new request";
+    SessionView const replayed = watch.view();
+
+    for (auto const end = Clock::now() + k_watch; Clock::now() < end;) {
+        ASSERT_TRUE(standsAt(watch.view(), k_off_centre_x_mm));
+        watch.pass(10ms);
+    }
+
+    SessionView const after = watch.view();
+    EXPECT_EQ(after.local_death.count, replayed.local_death.count);
+    EXPECT_EQ(after.local.respawn_refusals, replayed.local.respawn_refusals);
+    EXPECT_EQ(lostLines(after), 0);
+}
 
 // --- the listen host ------------------------------------------------------------------------
 
@@ -218,6 +289,11 @@ class HostPlay {
             std::this_thread::sleep_for(2ms);
         }
         return true;
+    }
+    Watch watch() {
+        return {.await = [this](auto const& done) { return await(done); },
+                .pass = [](milliseconds span) { std::this_thread::sleep_for(span); },
+                .view = [this] { return view(); }};
     }
     void awaitOwner(std::uint8_t team) {
         ASSERT_TRUE(await([&](SessionView const& v) {
@@ -268,7 +344,7 @@ class HostSideBaseTest : public ::testing::Test {
     }
 };
 
-TEST_F(HostSideBaseTest, ALostPickIsNotAskedForAgainInADuel) {
+TEST_F(HostSideBaseTest, AfterADeathInADuelsWarmupALostPickIsNotAskedForAgain) {
     for (bool const lost_by_capture : {true, false}) {
         SCOPED_TRACE(lost_by_capture ? "captured by the enemy" : "lost with the mode");
         HostPlay play;
@@ -283,37 +359,17 @@ TEST_F(HostSideBaseTest, ALostPickIsNotAskedForAgainInADuel) {
         }
 
         ASSERT_NO_FATAL_FAILURE(play.changeToDuelAndJoin());
-
-        // The host's ladder has forgotten the pick too and places its default one.
-        EXPECT_TRUE(play.await([&](SessionView const& v) {
-            return v.local.has_body && !inSideBase(play.map(), v.local.state);
-        }));
-        std::this_thread::sleep_for(k_watch);
-        SessionView const after = play.view();
-        ASSERT_EQ(after.match.phase, MatchPhase::k_warmup) << "test setup";
-        EXPECT_LE(lostLines(after), 1);
-        EXPECT_LE(after.local.respawn_refusals, 1u);
-        EXPECT_TRUE(after.local.has_body);
+        expectALostPickStaysForgotten(play.ego(), play.watch(), play.map());
     }
 }
 
-TEST_F(HostSideBaseTest, AHomePickGivesOneBodyInADuel) {
+TEST_F(HostSideBaseTest, AfterADeathInADuelsWarmupTheHomePickIsReplayedOnce) {
     HostPlay play;
     ASSERT_NO_FATAL_FAILURE(play.joinTeamOne());
-    ASSERT_NO_FATAL_FAILURE(play.spawnHeldAt(k_home_x_mm));
+    ASSERT_NO_FATAL_FAILURE(play.spawnHeldAt(k_off_centre_x_mm));
 
     ASSERT_NO_FATAL_FAILURE(play.changeToDuelAndJoin());
-
-    ASSERT_TRUE(play.await([](SessionView const& v) {
-        return v.local.has_body && v.local.server_team != k_spectator_team;
-    }));
-    Vec3Point<ExactLength> const at = play.view().local.state.live.body.position;
-    std::this_thread::sleep_for(k_watch);
-    SessionView const after = play.view();
-    ASSERT_TRUE(after.local.has_body);
-    EXPECT_EQ(after.local.state.live.body.position.x, at.x);
-    EXPECT_EQ(after.local.respawn_refusals, 0u);
-    EXPECT_EQ(lostLines(after), 0);
+    expectTheHomePickIsReplayedOnce(play.ego(), play.watch(), play.map());
 }
 
 TEST_F(HostSideBaseTest, ARestartDropsTheEventsOfTheZoneAndKeepsTheOthers) {
@@ -438,6 +494,11 @@ class ClientSideBaseTest : public ::testing::Test {
         return true;
     }
     SessionView view() { return m_joiner.view.read(); }
+    Watch watch() {
+        return {.await = [this](auto const& done) { return until(done); },
+                .pass = [this](milliseconds span) { run(span); },
+                .view = [this] { return view(); }};
+    }
 
     void joinTeamOne() {
         m_joiner.askForTeam(1);
@@ -490,7 +551,7 @@ class ClientSideBaseTest : public ::testing::Test {
     std::jthread m_thread;  // last: stopped and joined first
 };
 
-TEST_F(ClientSideBaseTest, ALostPickIsNotAskedForAgainInADuel) {
+TEST_F(ClientSideBaseTest, AfterADeathInADuelsWarmupALostPickIsNotAskedForAgain) {
     ASSERT_NO_FATAL_FAILURE(start(sideBaseMap(/*near=*/false), "side"));
     if (IsSkipped()) return;
     joinTeamOne();
@@ -502,10 +563,10 @@ TEST_F(ClientSideBaseTest, ALostPickIsNotAskedForAgainInADuel) {
     }));
 
     ASSERT_NO_FATAL_FAILURE(changeToDuelAndJoin());
-    expectOneRefusalAtMostAndABody();
+    expectALostPickStaysForgotten(m_joiner, watch(), m_map);
 }
 
-TEST_F(ClientSideBaseTest, APickLostWithTheModeIsNotAskedForInADuel) {
+TEST_F(ClientSideBaseTest, AfterADeathInADuelsWarmupAPickLostWithTheModeIsNotAskedFor) {
     ASSERT_NO_FATAL_FAILURE(start(sideBaseMap(/*near=*/false), "side"));
     if (IsSkipped()) return;
     joinTeamOne();
@@ -513,27 +574,28 @@ TEST_F(ClientSideBaseTest, APickLostWithTheModeIsNotAskedForInADuel) {
     ASSERT_NO_FATAL_FAILURE(spawnHeldAt(k_spot_x_mm, 0.0, /*side=*/true));
 
     ASSERT_NO_FATAL_FAILURE(changeToDuelAndJoin());
-    expectOneRefusalAtMostAndABody();
+    expectALostPickStaysForgotten(m_joiner, watch(), m_map);
 }
 
-TEST_F(ClientSideBaseTest, AHomePickGivesOneBodyInADuel) {
+TEST_F(ClientSideBaseTest, AfterADeathInADuelsWarmupTheHomePickIsReplayedOnce) {
     ASSERT_NO_FATAL_FAILURE(start(sideBaseMap(/*near=*/false), "side"));
     if (IsSkipped()) return;
     joinTeamOne();
-    ASSERT_NO_FATAL_FAILURE(spawnHeldAt(k_home_x_mm, 0.0, /*side=*/false));
+    ASSERT_NO_FATAL_FAILURE(spawnHeldAt(k_off_centre_x_mm, 0.0, /*side=*/false));
 
     ASSERT_NO_FATAL_FAILURE(changeToDuelAndJoin());
+    expectTheHomePickIsReplayedOnce(m_joiner, watch(), m_map);
+}
 
-    ASSERT_TRUE(until([](SessionView const& v) { return v.local.has_body; }));
-    run(500ms);  // the promotion's own replay, if it comes behind the host's body
-    // A second body would start its hold anew.
-    NanosecondI64 const first = view().local.spawn_hold_left;
-    run(k_watch);
-    SessionView const after = view();
-    EXPECT_TRUE(after.local.has_body);
-    EXPECT_LT(after.local.spawn_hold_left, first - k_watch / 2ns * ns);
-    EXPECT_EQ(after.local.respawn_refusals, 0u);
-    EXPECT_EQ(lostLines(after), 0);
+TEST_F(ClientSideBaseTest, ATeamPickReadsZeroUntilTheHostNamesTheTeam) {
+    ASSERT_NO_FATAL_FAILURE(start(sideBaseMap(/*near=*/false), "side"));
+    if (IsSkipped()) return;
+    joinTeamOne();
+    ASSERT_FALSE(view().local.agent_id.has_value()) << "test setup";
+    EXPECT_EQ(view().local.server_team, 0);
+
+    ASSERT_NO_FATAL_FAILURE(spawnHeldAt(k_home_x_mm, 0.0, /*side=*/false));
+    EXPECT_TRUE(until([](SessionView const& v) { return v.local.server_team == 1; }));
 }
 
 // Both maps have one zone, so the old owners would fit the new map.
