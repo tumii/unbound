@@ -120,12 +120,13 @@ class DelayedSpool {
     ///   poll, hit and rewind_first_tick stay empty. mode_changes is the larger of the last
     ///   published one (`live`'s on the first publish after a reset) and the streamed match state's
     ///   mode_changes - `mode_changes_baseline` (0 when that is negative), so it never falls
-    ///   between two resets. The baseline is below 0 when the host restarted and counts from 0
-    ///   again while `live` still counts the changes of the host before it. The session info, and
-    ///   so the map, is the stream's. Epochs: the first publish after a reset and after a new
-    ///   stream has a round_epoch and a world_epoch above `live`'s and above every one this spool
-    ///   published; a jump of the playout head, entering, moving in and leaving a rewind, and a
-    ///   drop of the oldest part raise round_epoch alone.
+    ///   between two resets. While the stream holds no match state yet it is the last published
+    ///   one. The baseline is below 0 when the host restarted and counts from 0 again while `live`
+    ///   still counts the changes of the host before it. The session info, and so the map, is the
+    ///   stream's. Epochs: the first publish after a reset and after a new stream has a round_epoch
+    ///   and a world_epoch above `live`'s and above every one this spool published; a jump of the
+    ///   playout head, entering, moving in and leaving a rewind, and a drop of the oldest part
+    ///   raise round_epoch alone.
     /// \pre hasPicture(); the pointers are non-null; wall >= 0.
     void publish(SessionView const& live, std::optional<PlaybackCommand> const& command,
                  std::int64_t mode_changes_baseline, NanosecondI64 wall, std::int64_t now_ns,
