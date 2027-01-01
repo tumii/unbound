@@ -121,9 +121,14 @@ namespace unbound {
 ///   Map change: every k_welcome names the map of its world (decodeWelcomeMapName); an adopted one,
 ///   the handshake's included, loads that map when it is not the loaded one and builds the client
 ///   on it, whatever k_session_info came before. So while there is a client the loaded map is the
-///   one its Welcome named, unless that map failed to load: the client then keeps the map it had,
-///   and every later k_session_info of that map drops it again until the next k_welcome.
-///   An empty name changes no map. A k_welcome whose world, action seq floor or map name does not
+///   one its Welcome named. An empty name changes no map.
+///   A map that does not load, named by a k_session_info or a k_welcome, in the handshake or later,
+///   ends the thread: it sends the k_leave copies as for a requested stop, publishes
+///   ConnectProgress with refusal k_map_missing and the map's name, and returns. It never plays on
+///   another map than the one its Welcome named. While delayed only a k_welcome ends it so; a
+///   k_session_info then loads nothing. Such a k_welcome does nothing else: it builds no client,
+///   begins no recording file and repeats no team choice.
+///   A k_welcome whose world, action seq floor or map name does not
 ///   decode is dropped and changes nothing: the reliable stream, the kept k_game_events (below) and
 ///   a pending restart of the stream stay as they are.
 ///   A k_session_info that names a map other than the loaded one (a server-administered `/map`,
@@ -147,11 +152,11 @@ namespace unbound {
 ///   wait, and a raw k_join_refused is ignored, as in every admitted session. A main-loop Welcome
 ///   is adopted by adoptWelcome's epoch and tick rules, and resets the reliable stream (to the
 ///   Welcome's epoch) only when welcomeRestartsStream holds. When the thread ends because
-///   `stop_token` was requested (after the main loop, or in the handshake once a Hello went out)
-///   it sends k_leave_repeats copies of encodeLeave(e) for every e of leaveEpochs, in that order;
-///   a k_join_refused ends it without one. A k_welcome whose map
-///   generation differs from the one this client holds is adopted as a map change even when
-///   SessionInfo::map_name did not change (`/restart`, `/mode`,
+///   `stop_token` was requested (after the main loop, or in the handshake once a Hello went out),
+///   or because a map did not load ("Map change" above), it sends k_leave_repeats copies of
+///   encodeLeave(e) for every e of leaveEpochs, in that order; a k_join_refused ends it without
+///   one. A k_welcome whose map generation differs from the one this client holds is adopted as a
+///   map change even when SessionInfo::map_name did not change (`/restart`, `/mode`,
 ///   `/map` of the current map): it bypasses the staleness guard and rebuilds the reconstructor,
 ///   explosion feed and mine edges as a map change does. A k_game_events batch may arrive before
 ///   the Welcome of its world: one of a newer map generation than the held one, or one of the held
@@ -186,17 +191,18 @@ namespace unbound {
 ///   (RemoteProjectileReconstructor::presentedProjectiles, late rounds warped from the muzzle)
 ///   and RemoteExplosionFeed::presented with the reconstructor's clocks (late blasts on the
 ///   catch-up clock) instead. A k_session_info whose map_name differs from the
-///   last begun one begins a map (`beginMap(stemOfMapPath(map_name))`; the first named map begins
-///   the first), and so does the map name of the handshake's Welcome and of every k_welcome adopted
-///   while not delayed; an empty name begins none. An adopted main-loop k_welcome restarts the
-///   recording (`RecordingSession::restartMap` under the stem of the last begun map name: a new
-///   file when recording, an empty ring and live buffer) when it is a map change (a new map
-///   generation), no map was begun since the previous Welcome (handshake or main loop), and a map
-///   name was begun before. So a rebuild under an unchanged map name restarts once, and a new name
-///   begins once, whichever of the k_session_info and the k_welcome names it first. Each new
-///   `replay_buffer` request (nullable, as for runHostThread, session/host_session.hpp) is answered
-///   by `clientReplayKeyLine` (acting as on the host once a map was announced, "no map announced
-///   yet" before), its line printed as
+///   last begun one begins a map once that map is loaded (`beginMap(stemOfMapPath(map_name))`; the
+///   first named map begins the first; one that does not load begins none), and so does the map
+///   name of the handshake's Welcome and of every k_welcome adopted while not delayed; an empty
+///   name begins none. An adopted main-loop k_welcome restarts the recording
+///   (`RecordingSession::restartMap` under the stem of the last begun map name: a new file when
+///   recording, an empty ring and live buffer) when it is a map change (a new map generation), no
+///   map was begun since the previous Welcome (handshake or main loop), and a map name was begun
+///   before. So a rebuild under an unchanged map name restarts once, and a new name begins once,
+///   whichever of the k_session_info and the k_welcome names it first. Each new `replay_buffer`
+///   request (nullable, as for runHostThread, session/host_session.hpp) is answered by
+///   `clientReplayKeyLine` (acting as on the host once a map was announced, "no map announced yet"
+///   before), its line printed as
 ///   "[replay] <line>" and published to the chat overlay through publishChatLine.
 ///   `SessionView::replay_status` is published every iteration that publishes a world. After
 ///   the remote reconstructor's last step of the iteration, the iteration's own predicted
