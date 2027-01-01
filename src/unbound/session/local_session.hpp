@@ -71,7 +71,9 @@ namespace unbound {
 ///   - k_held_body on a tick that went from k_warmup to k_live, with a remembered request: that
 ///     request is served again with the body's own `hold_until_release`, which places the ego held
 ///     in the nearest zone that serves its team; then the request is forgotten and the line
-///     posted. The lost spot counts no refusal.
+///     posted. The lost spot counts no refusal. When serving it is refused (suit full), the held
+///     body leaves the world in the same tick, with the refusal's own line, the lost-spot line and
+///     the one refusal counted for the refused serve.
 ///   - k_held_body otherwise: the body leaves the world (GameServer::withdrawHeldBody, no death),
 ///     the request is forgotten, the line posted and one refusal counted.
 ///   A taken RespawnRequest (no tutorial, no spectator, not reserve_only) whose point is

@@ -423,8 +423,8 @@ TEST_P(LocalLostSpotTest, AGoRespawnOverTheSuitCapPrintsItsOwnLineAndCounts) {
     std::this_thread::sleep_for(k_settle);
     SessionView const after = play.view();
     EXPECT_EQ(LocalPlay::countLines(after, full), 1);
-    EXPECT_GE(LocalPlay::countLines(after, k_spawn_spot_lost_line), 1);
-    EXPECT_GE(after.local.respawn_refusals, 1u);
+    EXPECT_EQ(LocalPlay::countLines(after, k_spawn_spot_lost_line), 1);
+    EXPECT_EQ(after.local.respawn_refusals, 1u);
     EXPECT_FALSE(after.local.has_body) << "the body held in the lost zone is withdrawn";
     EXPECT_EQ(after.local_death.count, 0u);
 }

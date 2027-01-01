@@ -345,7 +345,8 @@ void runPhysicsThread(
                         nowNs(), &chat_ring, &session_view);
     };
     // Serves `request` for the ego: a body takes over the constraint like any served request; a
-    // refusal, or no body left by resetAgent's silent gates, says so in chat and counts.
+    // refusal, or no body left by resetAgent's silent gates, says so in chat and counts. Returns
+    // whether the ego was served.
     auto const serve_ego_respawn = [&](RespawnRequest const& request) {
         MovementConstraint const constraint =
             session_constraint.clamped() ? clampedTo(request.slice) : freeHeading();
@@ -358,9 +359,10 @@ void runPhysicsThread(
         } else {
             session_constraint = constraint;
             if (networked) client->setConstraintOverride(session_constraint);
-            return;
+            return true;
         }
         session_view.setRespawnRefusals(++respawn_refusals);
+        return false;
     };
     // Forgets the last served request for its lost spot and says so in chat.
     auto const forget_lost_spot = [&] {
@@ -369,7 +371,8 @@ void runPhysicsThread(
     };
     // Drops what the zone owners of the tick just stepped took from the ego, before its death is
     // answered. Going live out of a lost zone re-places the held body in the nearest zone that
-    // serves the team, with the kind of hold it had; any other held body there leaves the world.
+    // serves the team, with the kind of hold it had; any other held body there leaves the world,
+    // and so does one whose re-placing is refused (the refusal is counted already).
     auto const answer_lost_spawn = [&](MatchPhase phase_before) {
         if (tutorial.director != nullptr) return;
         app::LocalSpawnLoss const loss = app::localSpawnLoss(server, last_respawn);
@@ -384,7 +387,7 @@ void runPhysicsThread(
                         return agent.spawn.agent_id == k_ego_agent_id &&
                                agent.spawn.hold_until_release;
                     });
-                serve_ego_respawn(again);
+                if (!serve_ego_respawn(again)) server.withdrawHeldBody(k_ego_agent_id);
             } else if (server.withdrawHeldBody(k_ego_agent_id)) {
                 session_view.setRespawnRefusals(++respawn_refusals);
             }
@@ -409,7 +412,8 @@ void runPhysicsThread(
         serve_ego_respawn(again);
     };
     // Answers a slice-wars round end that left the ego bodiless, right after the death answer:
-    // the last served request again, held until release; nothing before any request was served.
+    // the last served request again, held until release; nothing while no request is
+    // remembered (none served yet, or its spot was lost).
     // ISSUE 26-12-20-14 local play never fills the ladder, so this never fires today.
     auto const answer_ego_round_end = [&] {
         if (tutorial.director != nullptr || session_team == k_spectator_team) return;
