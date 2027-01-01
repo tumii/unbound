@@ -21,6 +21,7 @@
 #include "src/unbound/serve/model_shot_spec.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/color_scheme.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/viewer_stage.hpp"
 
 namespace unbound::app {
@@ -187,8 +188,9 @@ int runModelViewer(std::vector<std::string> const& args, std::ostream& err) {
         return k_exit_no_viewer;
     };
 
-    std::unique_ptr<OffscreenRenderer> const offscreen = OffscreenRenderer::create(
-        "model-view", viewerStageMap(), k_model_view_width_px, k_model_view_height_px);
+    GameMap const map = viewerStageMap();
+    std::unique_ptr<OffscreenRenderer> const offscreen =
+        OffscreenRenderer::create("model-view", map, k_model_view_width_px, k_model_view_height_px);
     if (!offscreen) return fail("no GPU: the model viewer needs a display");
     std::optional<FrameServer> server;
     try {

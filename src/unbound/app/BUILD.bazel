@@ -1118,6 +1118,7 @@ cc_library(
         "//src/unbound/serve:model_shot_spec",
         "//src/unbound/world:color_palette",
         "//src/unbound/world:color_scheme",
+        "//src/unbound/world:map_data",
         "//src/unbound/world:viewer_stage",
         "//third_party/sdl3",
     ],
