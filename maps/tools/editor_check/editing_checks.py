@@ -770,7 +770,7 @@ def check_tutorial(session):
     index = select_first(editor, "zone", [
         i for i, z in enumerate(baseline["zones"]) if z["kind"] == "course" and "z_span_mm" in z])
     zone = baseline["zones"][index]
-    session.check("a course zone shows its kind", editor.options("kind") == ["capture", "course"]
+    session.check("a course zone shows its kind", editor.options("kind") == ["capture", "course", "flag"]
                   and editor.field("kind") == "course", editor.field("kind"))
     shown = [editor.field("min"), editor.field("max")]
     session.check("a course zone shows its z span", shown == zone["z_span_mm"], shown)

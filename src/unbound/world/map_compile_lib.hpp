@@ -321,8 +321,9 @@ struct LayerImage {
 /// SpawnZone::z_span, same shape rule, message `spawn_zone.z_span_mm: expected [min, max]`).
 /// Each `objectives[i]` object may also carry an integer `"zone"` (the index of the `"zones"` entry
 /// it links to -> MapObjective::zone_index; absent leaves it `k_objective_unlinked`): a negative
-/// one fails `objective.zone: must be >= 0`, a non-integer fails with readInteger's message for
-/// `objective.zone`. Whether the index exists and the zone is a flag zone is checked by bakeMap.
+/// one fails `objective.zone: must be >= 0`, a non-integer (1.5, a string) fails `objective.zone:
+/// expected an integer`. Whether the index exists and the zone is a flag zone is checked by
+/// bakeMap.
 /// A structure of kind "frustum" requires "bottom_radius_mm" (> 0, `structure.bottom_radius_mm
 /// must be > 0`), "top_radius_mm" (>= 0, `structure.top_radius_mm must be >= 0`) and
 /// "half_height_mm" (> 0, `structure.half_height_mm must be > 0`), mapped to radius_mm,
@@ -610,8 +611,14 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// in validateSpawnZones; a mirrored spawn-zone copy keeps its span). Each spawn zone's
 /// `zone_index` is then checked against `map.zones.size()` (unlinked
 /// (`k_spawn_zone_unlinked`) always passes; else "bake: spawn_zone N links zone M, but the map
-/// declares K zones" when out of range) alongside its existing team/footprint/anchor checks. Each
-/// objective's `zone_index` is checked the same way, after that objective's team check and before
+/// declares K zones" when out of range) alongside its existing team/footprint/anchor checks. The N
+/// of a spawn-zone message indexes the baked list `map.spawn_zones`: each authored spawn zone in
+/// manifest order, followed directly by its reflected copies when its placement has `mirror` set
+/// (across x = 0, then across y = 0, then across both, each only when the map mirrors that way).
+/// A copy has a reflected footprint and keeps its original's team, z_span and `zone_index`. So N is
+/// the manifest index as long as no earlier spawn zone was copied. Each objective's team is checked
+/// next, in order (above k_max_teams fails "bake: objective J names team T, outside [0, 4]", the 4
+/// being k_max_teams). That objective's `zone_index` is then checked like a spawn zone's, before
 /// its extent check (`k_objective_unlinked` always passes; else "bake: objective J links zone M,
 /// but the map declares K zones").
 /// `spec.play_bounds`/`spec.bounds_style` are copied onto the map (bounds_style verbatim); when
@@ -630,8 +637,8 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// 1. objectives in order, each: linked to a zone that is not k_flag -> `bake: objective J links
 ///    zone M, which is not of kind flag`; linked with team != 0 -> `bake: objective J links a zone,
 ///    so its team must be 0`.
-/// 2. spawn zones in order (mirrored copies included): linked to a k_flag zone with team != 0 ->
-///    `bake: spawn_zone I links the flag zone M, so its team must be 0`.
+/// 2. spawn zones in baked order (copies included, I as N above): linked to a k_flag zone with
+///    team != 0 -> `bake: spawn_zone I links the flag zone M, so its team must be 0`.
 /// 3. k_flag zones in order, each: owner != 0 -> `bake: zone M of kind flag must have owner 0`;
 ///    flag_modes.two_flag not set -> `bake: zone M of kind flag needs modes two_flag`; linked flag
 ///    stands != 1 -> `bake: zone M of kind flag needs exactly one linked flag stand, has K`; no

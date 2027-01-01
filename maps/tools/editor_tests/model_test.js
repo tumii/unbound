@@ -185,6 +185,110 @@ test("spawn zone writer omits a null span and writes a set one", function () {
   assertEqual(M.zoneRecordToManifest(M.zoneRecordFromManifest(spanned)).z_span_mm, [10, 20]);
 });
 
+// Flag zones and the stands linked to them.
+
+function stand(team, zone) {
+  var o = { kind: "flag_stand", team: team, position_mm: [0, 0, 0] };
+  if (zone !== undefined) o.zone = zone;
+  return o;
+}
+
+/** A manifest with a capture zone (0), a flag zone (1), its linked spawn zone, and the given
+ *  objectives; without them, both team stands and the flag zone's one linked stand (2). */
+function flagManifest(objectives, flagZoneExtra) {
+  var flag = captureZone({ kind: "flag", name: "side" });
+  Object.keys(flagZoneExtra || {}).forEach(function (k) { flag[k] = flagZoneExtra[k]; });
+  return manifest({
+    modes: ["two_flag"],
+    zones: [captureZone({ name: "centre" }), flag],
+    spawn_zones: [
+      { shape: "circle", center_mm: [0, 0], radius_mm: 1000, team: 1 },
+      { shape: "circle", center_mm: [0, 0], radius_mm: 1000, team: 0, zone: 1 },
+    ],
+    objectives: objectives || [stand(1), stand(2), stand(0, 1)],
+  });
+}
+
+async function flagFindings(objectives, flagZoneExtra) {
+  return M.validate(await M.fromBundle(bundleOf(flagManifest(objectives, flagZoneExtra))));
+}
+
+var NEEDS_ONE_STAND = "zone 1: a flag zone needs exactly one linked flag stand";
+
+test("a zone record keeps kind flag, and the writer writes it", function () {
+  var record = M.captureZoneRecordFromManifest(captureZone({ kind: "flag" }));
+  assertEqual(record.kind, "flag", "record");
+  assertEqual(M.captureZoneRecordToManifest(record).kind, "flag", "written");
+});
+
+test("an objective's zone survives the record round trip, index 0 included", function () {
+  [0, 1, 7].forEach(function (zone) {
+    var record = M.objectiveRecordFromManifest(stand(0, zone));
+    assertEqual(record.zone, zone, "record");
+    assertEqual(M.objectiveRecordToManifest(record).zone, zone, "written");
+  });
+});
+
+test("an objective without a zone is held null and writes no zone", function () {
+  var record = M.objectiveRecordFromManifest(stand(1));
+  assertEqual(record.zone, null);
+  assert(!has(M.objectiveRecordToManifest(record), "zone"), "null zone written");
+  record.zone = undefined;
+  assert(!has(M.objectiveRecordToManifest(record), "zone"), "undefined zone written");
+});
+
+test("open and save keep a flag zone and its stand's link", async function () {
+  var out = M.toManifest(await M.fromBundle(bundleOf(flagManifest())));
+  assertEqual(out.zones.map(function (z) { return z.kind; }), ["capture", "flag"]);
+  assertEqual(out.objectives.map(function (o) { return has(o, "zone") ? o.zone : "none"; }),
+    ["none", "none", 1]);
+});
+
+test("validate accepts a flag zone with one linked stand", async function () {
+  assertEqual(await flagFindings(), []);
+});
+
+test("validate finds a link outside the zones", async function () {
+  for (var zone of [2, 7]) {
+    assertEqual(await flagFindings([stand(1), stand(2), stand(0, 1), stand(0, zone)]),
+      ["objective 3: zone " + zone + " does not exist"]);
+  }
+});
+
+test("validate finds a link to a zone of another kind", async function () {
+  for (var kind of ["capture", "course"]) {
+    var m = flagManifest([stand(1), stand(2), stand(0, 1), stand(0, 0)]);
+    m.zones[0].kind = kind;
+    assertEqual(M.validate(await M.fromBundle(bundleOf(m))),
+      ["objective 3: zone 0 is not of kind flag"], kind);
+  }
+});
+
+test("validate finds a linked stand with a team", async function () {
+  assertEqual(await flagFindings([stand(1), stand(2), stand(2, 1)]),
+    ["objective 2: a stand linked to a zone needs team 0"]);
+});
+
+test("validate reports a linked stand's team beside its bad link", async function () {
+  var findings = await flagFindings([stand(0, 1), stand(1, 0), stand(2, 9)]);
+  assertEqual(findings.slice().sort(), [
+    "objective 1: a stand linked to a zone needs team 0",
+    "objective 1: zone 0 is not of kind flag",
+    "objective 2: a stand linked to a zone needs team 0",
+    "objective 2: zone 9 does not exist",
+  ]);
+});
+
+test("validate finds an owned flag zone", async function () {
+  assertEqual(await flagFindings(undefined, { owner: 1 }), ["zone 1: a flag zone needs owner 0"]);
+});
+
+test("validate finds a flag zone with no linked stand or with two", async function () {
+  assertEqual(await flagFindings([stand(1), stand(2), stand(0)]), [NEEDS_ONE_STAND], "none");
+  assertEqual(await flagFindings([stand(1), stand(2), stand(0, 1), stand(0, 1)]),
+    [NEEDS_ONE_STAND], "two");
+});
+
 // (c) Frustum and sphere.
 
 test("frustum and sphere round-trip with their shape keys", function () {
