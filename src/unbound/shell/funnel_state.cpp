@@ -2,6 +2,8 @@
 
 #include "src/unbound/shell/funnel_state.hpp"
 
+#include <cstdint>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -37,6 +39,11 @@ std::uint8_t pickingTeam(FunnelState const& state) {
     return state.join_funnel.team.value_or(state.server_team);
 }
 
+std::span<std::uint8_t const> zoneOwnersForMap(SessionView const& view, GameMap const& map) {
+    if (view.match.zone_owners.size() != map.zones.size()) return {};
+    return view.match.zone_owners;
+}
+
 bool acceptSpawnPick(FunnelState& state, FrameInputs const& in, FunnelContext const& context,
                      Vec3d const& point) {
     SessionView const& view = *in.view;
@@ -46,10 +53,9 @@ bool acceptSpawnPick(FunnelState& state, FrameInputs const& in, FunnelContext co
         if (view.local.agent_id && m.agent_id == *view.local.agent_id) continue;
         reservations.push_back(SpawnPoint{m.origin.x, m.origin.y, m.team_id});
     }
-    std::vector<std::uint8_t> const zone_owners = view.match.zone_owners;
     state.spawn_pick_refused = spawnPickRefusal(
-        context.map, pickingTeam(state), zone_owners, point.x, point.y, reservations,
-        sessionReservationDistanceMm(state, *in.session, *in.config));
+        context.map, pickingTeam(state), zoneOwnersForMap(view, context.map), point.x, point.y,
+        reservations, sessionReservationDistanceMm(state, *in.session, *in.config));
     return state.spawn_pick_refused == SpawnPickRefusal::k_none;
 }
 

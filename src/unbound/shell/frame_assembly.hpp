@@ -232,6 +232,8 @@ struct SceneOverlays {
     /// the refused-pick veil, ui::spawnVeilAlpha(in.now_ns - funnel.spawn_veil_at_ns) *
     /// ui::k_spawn_veil_max_alpha, when spawn_veil_at_ns is set. Else 0.
     float spawn_zone_veil = 0.0F;
+    /// While show_spawn_zones: effectiveSpawnZoneTeam of each map.spawn_zones entry, in map order,
+    /// under zoneOwnersForMap(view, map). Else empty.
     std::vector<std::uint8_t> spawn_zone_effective_teams;
     /// One marker per entry of the view's spawn_markers that
     /// spawnMarkerVisibleTo(entry.team_id, pickingTeam(funnel)) accepts (roster colours and name

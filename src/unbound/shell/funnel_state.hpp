@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 
 #include "src/unbound/config/game_config.hpp"
@@ -149,10 +150,19 @@ struct FunnelAppEffects {
 ///   else server_team.
 [[nodiscard]] std::uint8_t pickingTeam(FunnelState const& state);
 
+/// \brief The view's live zone owners for `map`: view.match.zone_owners when it has exactly
+///   map.zones.size() entries, else empty (the authored owners for every reader).
+/// \detail Empty before the first match state, for a state without owners, and after a map change
+///   until the new map's match state when the two maps' zone counts differ. The span points into
+///   `view`.
+[[nodiscard]] std::span<std::uint8_t const> zoneOwnersForMap(SessionView const& view,
+                                                             GameMap const& map);
+
 /// \brief The client's half of the spawn-refusal rule for `point` (render mm): sets
-///   spawn_pick_refused to spawnPickRefusal against pickingTeam, the view's zone owners and every
-///   spawn marker of the view except one whose agent_id equals `in.view->local.agent_id` (none is
-///   skipped while that is empty), at sessionReservationDistanceMm; returns whether it is k_none.
+///   spawn_pick_refused to spawnPickRefusal against pickingTeam, zoneOwnersForMap of the view and
+///   context.map, and every spawn marker of the view except one whose agent_id equals
+///   `in.view->local.agent_id` (none is skipped while that is empty), at
+///   sessionReservationDistanceMm; returns whether it is k_none.
 /// \pre `in.view`, `in.config` and `in.session` are non-null.
 [[nodiscard]] bool acceptSpawnPick(FunnelState& state, FrameInputs const& in,
                                    FunnelContext const& context, Vec3d const& point);
