@@ -23,6 +23,8 @@
 // projectile of `weapon::WeaponType::k_flag_throw` through the projectile kernel
 // (physics/projectile.hpp); this pass only launches it, mirrors it into `FlagState` and plants it
 // once it has come to rest. Called from world_step.cpp's stepWorld.
+// Every FlagEvent emitted here carries its flag's `FlagSpawn::zone_index` as `zone_index`, also
+// where a comment below spells out only the event's other members.
 
 namespace unbound {
 
@@ -97,8 +99,8 @@ void launchFlagProjectile(WorldState* next, std::size_t flag_index,
 ///   position and velocity are held, still `k_flying`. `k_flying` and `k_dropped` then decay
 ///   `return_remaining_ns` by `dt` (floored at 0); reaching 0 erases a flying flag's projectile
 ///   (if present) and returns the flag home (`position = stand`, velocity zero, `k_home`, a
-///   `FlagEvent{k_returned, 0, flag team, 0}`, `agent` 0, `origin` k_timer). `k_home`:
-///   untouched. Finally every projectile with
+///   `FlagEvent{k_returned, 0, flag team, 0}`, `agent` 0, `origin` k_timer); `owner_team` is
+///   kept. `k_home`: untouched. Finally every projectile with
 ///   `weapon == k_flag_throw` whose id is not `flagProjectileId(i, launches)` of a `k_flying` flag
 ///   `i` is erased, so while flag `i` is `k_flying` at most its own flag projectile exists and in
 ///   every other phase none does.
@@ -127,12 +129,15 @@ inline constexpr NanosecondI64 k_flag_owner_catch_grace_ns = 1'100'000'000 * ns;
 ///   function runs after `stepWorld`'s agent loop, not before it), so an agent whose `step()` just
 ///   raised `overcharge_remaining_ns` above 0 THIS tick (a dash, or a shock hit landed earlier
 ///   this same tick) is already excluded here, one tick sooner than `step()`'s own arm gates
-///   (which read `prev` and so only bite from the NEXT tick): (1) CAPTURE -- an agent with
-///   `arm_item == k_flag` touching
-///   (`flagTouches`) with a clear line (`flagLineClear(map, agent, flag.live.position)`) the first
-///   flag that is its own (`flagIsOwn`) while that flag is `k_home`
-///   returns the flag it carries and releases the arm (`k_captured`); a team 0 agent has no own
-///   flag and never captures, also on a map with two team 0 flags; (2) GRAB -- an agent with
+///   (which read `prev` and so only bite from the NEXT tick):
+///   (1) CAPTURE -- an agent on a numbered team with `arm_item == k_flag` touching (`flagTouches`)
+///   with a clear line (`flagLineClear(map, agent, flag.live.position)`) its team's flag, the first
+///   flag with `spawn.team_id` == the agent's team, while that flag is `k_home`, returns the flag
+///   it carries to that flag's own stand and releases the arm (`k_captured`). When the carried flag
+///   is a zone flag (`isZoneFlag`), its `owner_team` becomes the agent's team; the `owner_team` of
+///   every other flag never changes. A zone flag the agent's team owns is not its team's flag: its
+///   stand captures nothing. A team 0 agent never captures, also on a map with two team 0 flags;
+///   (2) GRAB -- an agent with
 ///   `armCanHandleFlag(arm_item)` touching (`flagTouches`) with a clear line
 ///   (`flagLineClear(map, agent, flag.live.position)`) a flag that is not its own
 ///   (`!flagIsOwn`: any flag for a team 0 agent) that is `k_home`, `k_dropped`, or `k_flying` and
@@ -143,7 +148,10 @@ inline constexpr NanosecondI64 k_flag_owner_catch_grace_ns = 1'100'000'000 * ns;
 ///   `armCanHandleFlag(arm_item)` touching (`flagTouches`) with a clear line (`flagLineClear(map,
 ///   agent, flag.live.position)`) its own flag (`flagIsOwn`) that is `k_dropped`, or `k_flying` and
 ///   catchable by it, returns it home (`k_returned` with `agent` set, `origin` k_ground for a
-///   k_dropped flag, k_air for a k_flying one); a team 0 agent never returns a flag. A `k_flying`
+///   k_dropped flag, k_air for a k_flying one); a team 0 agent never returns a flag. So
+///   a zone flag nobody owns is grabbed by every team and returned by none; an owned one is
+///   returned by its owner while `k_dropped` or catchable, is never grabbed by its owner, and is
+///   grabbed by every other team, at its stand too. GRAB and RETURN keep `owner_team`. A `k_flying`
 ///   flag is catchable by an agent unless that agent is its flying projectile's `spawn.owner` and
 ///   `next->tick - spawn_timestamp` is under `k_flag_owner_catch_grace_ns`. Taking a `k_flying`
 ///   flag (catch or intercept) first erases its projectile (`flagProjectileId(flag index,

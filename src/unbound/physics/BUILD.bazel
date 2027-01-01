@@ -313,6 +313,7 @@ cc_library(
         "//unbound/game:deployable",
         "//unbound/game:direct_hit",
         "//unbound/game:flag",
+        "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/game:rubber_patch",
         "//unbound/game:shield",
