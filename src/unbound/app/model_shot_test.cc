@@ -469,11 +469,6 @@ bool sameColor(RenderColor const& a, RenderColor const& b) {
     return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 }
 
-bool sameColors(RenderAgentColors const& a, RenderAgentColors const& b) {
-    return sameColor(a.team, b.team) && sameColor(a.player, b.player) &&
-           sameColor(a.effect, b.effect);
-}
-
 TEST(ModelShotSceneTest, TheOnlyAgentIsTheEgoInTheThirdPersonViewFromTheCamera) {
     ModelShotSpec spec;
     spec.suit = suit::SuitType::k_heavy;
@@ -520,16 +515,22 @@ TEST(ModelShotSceneTest, SuitModelArmourAndGenderAreTheSpecs) {
     }
 }
 
-TEST(ModelShotSceneTest, EachOfTheSpecsColoursShowsOnTheSuit) {
-    ModelShotSpec const plain;
-    EXPECT_TRUE(sameColors(sceneOf(plain).ego_colors, sceneOf(plain).ego_colors));
-    ModelShotSpec body = plain;
-    body.body_color = {200, 10, 30};
-    EXPECT_FALSE(sameColors(sceneOf(body).ego_colors, sceneOf(plain).ego_colors));
-    ModelShotSpec effect = plain;
-    effect.effect_color = {200, 10, 30};
-    EXPECT_FALSE(sameColors(sceneOf(effect).ego_colors, sceneOf(plain).ego_colors));
-    EXPECT_FALSE(sameColors(sceneOf(effect).ego_colors, sceneOf(body).ego_colors));
+TEST(ModelShotSceneTest, BodyColorFeedsThePlayerRoleAndEffectColorTheEffectRole) {
+    ModelShotSpec spec;
+    RenderAgentColors const plain = sceneOf(spec).ego_colors;
+
+    spec.body_color = {200, 10, 30};
+    RenderAgentColors const body = sceneOf(spec).ego_colors;
+    EXPECT_FALSE(sameColor(body.player, plain.player));
+    EXPECT_TRUE(sameColor(body.effect, plain.effect));
+    EXPECT_TRUE(sameColor(body.team, plain.team));
+
+    spec = ModelShotSpec{};
+    spec.effect_color = {200, 10, 30};
+    RenderAgentColors const effect = sceneOf(spec).ego_colors;
+    EXPECT_FALSE(sameColor(effect.effect, plain.effect));
+    EXPECT_TRUE(sameColor(effect.player, plain.player));
+    EXPECT_TRUE(sameColor(effect.team, plain.team));
 }
 
 TEST(ModelShotSceneTest, TheWorldsFlagIsInTheScene) {

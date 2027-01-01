@@ -338,7 +338,8 @@ TEST(ModelRunTest, TheArmComesIntoHandAndGoesBackForEverySuitAndArmWeapon) {
     }
 }
 
-// A switch begun and finished: the arm stays in hand, and the suit stays as it was.
+// A switch begun and finished: the arm stays in hand, fires nothing, and the suit stays as it was.
+// Looked at after every tick, since a round may be gone a few ticks after its shot.
 TEST(ModelRunTest, TheArmStaysInHand) {
     for (suit::SuitType const suit : k_suits) {
         ModelShotSpec spec = withArmWeapon(quickSpec(suit), "railgun");
@@ -348,13 +349,15 @@ TEST(ModelRunTest, TheArmStaysInHand) {
         spec.in_hand = ModelInHand::k_arm;
         ASSERT_EQ(run.update(spec, k_physics_tick_ns), "");
         std::optional<TickPoint> const switched_at = agentOf(run).live.slots.switched_at;
-        for (int i = 0; i < 50; ++i) {
-            ASSERT_EQ(run.update(spec, k_model_run_max_step_ns), "");
-            ASSERT_EQ(slotOf(run), InventorySlot::k_arm) << suit::name(suit) << " step " << i;
+        for (int i = 0; i < 500; ++i) {
+            ASSERT_TRUE(run.world().projectiles.empty()) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(run.update(spec, k_physics_tick_ns), "");
+            ASSERT_EQ(slotOf(run), InventorySlot::k_arm) << suit::name(suit) << " tick " << i;
         }
         EXPECT_EQ(agentOf(run).live.slots.switched_at, switched_at) << "one switch only";
         EXPECT_EQ(agentOf(run).live.arm.item, ArmItem::k_weapon);
         EXPECT_TRUE(run.world().projectiles.empty());
+        EXPECT_EQ(agentOf(run).live.projectiles_spawned, 0U);
         expectFeetAt(feet, run, std::string(suit::name(suit)));
     }
 }
@@ -384,13 +387,34 @@ TEST(ModelRunTest, AnUpdateOfNoTimeSwitchesNothingYet) {
 
 // --- refusals ---
 
-TEST(ModelRunTest, AConflictChangesNothing) {
+/// \brief Expects `actual` to show the same suit at the same time in the same look.
+void expectSameScene(FrameScene const& expected, FrameScene const& actual) {
+    EXPECT_EQ(actual.snapshot_ns, expected.snapshot_ns);
+    EXPECT_EQ(actual.pose_ns, expected.pose_ns);
+    EXPECT_EQ(actual.ego.spawn.agent_id, expected.ego.spawn.agent_id);
+    EXPECT_EQ(actual.ego.spawn.suit_type, expected.ego.spawn.suit_type);
+    EXPECT_EQ(actual.ego.live.slots.current, expected.ego.live.slots.current);
+    EXPECT_EQ(actual.ego.live.look.view_yaw, expected.ego.live.look.view_yaw);
+    EXPECT_EQ(actual.flags.size(), expected.flags.size());
+    EXPECT_EQ(actual.suit_model, expected.suit_model);
+    EXPECT_EQ(actual.mesh_armor, expected.mesh_armor);
+    EXPECT_EQ(actual.ego_gender, expected.ego_gender);
+    EXPECT_EQ(actual.ego_colors.player.r, expected.ego_colors.player.r);
+    EXPECT_EQ(actual.ego_colors.effect.r, expected.ego_colors.effect.r);
+    ASSERT_TRUE(actual.camera_override.has_value());
+    ASSERT_TRUE(expected.camera_override.has_value());
+    EXPECT_EQ(actual.camera_override->position_mm.x, expected.camera_override->position_mm.x);
+    EXPECT_EQ(actual.camera_override->position_mm.y, expected.camera_override->position_mm.y);
+    EXPECT_EQ(actual.camera_override->yaw_rad, expected.camera_override->yaw_rad);
+}
+
+TEST(ModelRunTest, AConflictLeavesWorldAndSceneAlone) {
     ModelRun run;
     ModelShotSpec const good = quickSpec(suit::SuitType::k_light);
     ASSERT_EQ(run.update(good, 0), "");
-    ASSERT_EQ(run.update(good, 3 * k_physics_tick_ns), "");
+    ASSERT_EQ(run.update(good, 3 * k_physics_tick_ns + k_ms), "");
     std::uint64_t const id = idOf(run);
-    std::int64_t const pose_ns = run.scene(ColorPalette{}).pose_ns;
+    FrameScene const before = run.scene(ColorPalette{});
 
     ModelShotSpec empty_slot = good;
     empty_slot.in_hand = ModelInHand::k_weapon_3;
@@ -399,19 +423,28 @@ TEST(ModelRunTest, AConflictChangesNothing) {
     ModelShotSpec flag_in_the_arm = withArmWeapon(good, "railgun");
     flag_in_the_arm.in_hand = ModelInHand::k_arm;
     flag_in_the_arm.flag_team = 1;
-    for (ModelShotSpec const& bad : {empty_slot, no_arm_weapon, flag_in_the_arm}) {
+    for (ModelShotSpec bad : {empty_slot, no_arm_weapon, flag_in_the_arm}) {
+        // Every key that only the scene reads differs too.
+        bad.suit_model = "capsule";
+        bad.mesh_armor = false;
+        bad.gender = Gender::k_female;
+        bad.body_color = {1, 2, 3};
+        bad.effect_color = {200, 2, 3};
+        bad.look_yaw_deg = 90.0;
+        bad.camera_at = {3000.0, 500.0, 1500.0};
         std::string const message = modelShotSpecError(bad);
         ASSERT_NE(message, "");
         EXPECT_EQ(run.update(bad, k_model_run_max_step_ns), message);
         EXPECT_EQ(idOf(run), id);
         EXPECT_EQ(tickOf(run), 3 * k_physics_tick_ns);
         EXPECT_EQ(agentOf(run).spawn.suit_type, suit::SuitType::k_light);
+        expectSameScene(before, run.scene(ColorPalette{}));
     }
 
     // The spec before is still the last accepted one.
     ASSERT_EQ(run.update(good, 0), "");
     EXPECT_EQ(idOf(run), id);
-    EXPECT_EQ(run.scene(ColorPalette{}).pose_ns, pose_ns);
+    expectSameScene(before, run.scene(ColorPalette{}));
 }
 
 TEST(ModelRunTest, AConflictOnTheFirstUpdateLeavesTheRunReadyForAGoodSpec) {

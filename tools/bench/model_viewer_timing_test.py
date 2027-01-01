@@ -1,13 +1,18 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 """model_viewer_timing.py against its docstrings: the percentile, the request lists of orbit, switch
-and change, limits to verdict and exit code, the two parsers, the per-body rows, and main's usage
-errors and refusals before any build. No viewer starts."""
+and change, limits to verdict and exit code, the two parsers, the per-body rows, main's usage
+errors and refusals before any build, and how a run ends that fails, is interrupted or has to kill
+its viewer. No viewer starts."""
 import contextlib
 import io
+import json
+import math
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
 import unittest.mock
 
@@ -127,20 +132,31 @@ class VerdictTest(unittest.TestCase):
         self.assertEqual(timing.verdict("orbit", 12.3456)[0].split()[1], "12.35")
         self.assertEqual(timing.verdict("boot", 7)[0].split()[1], "7.00")
 
-    def test_a_miss_that_rounds_away_is_still_a_miss(self):
+    def test_a_near_miss_is_printed_above_the_limit(self):
         for name, limit in limits().items():
-            with self.subTest(name=name):
-                line, held = timing.verdict(name, limit + 0.001)
-                self.assertEqual(line.split()[1], f"{limit:.2f}")
-                self.assertFalse(held)
-                self.assertTrue(line.endswith("FAIL"))
-                self.assertEqual(timing.exit_code({**limits(), name: limit + 0.001}), 1)
+            for value in (limit + 0.04, limit + 0.001, limit + 1e-6,
+                          math.nextafter(limit, math.inf)):
+                with self.subTest(name=name, value=value):
+                    line, held = timing.verdict(name, value)
+                    _, printed, _, _, printed_limit, word = line.split()
+                    self.assertFalse(held)
+                    self.assertEqual(word, "FAIL")
+                    self.assertGreater(float(printed), float(printed_limit))
+                    self.assertEqual(timing.exit_code({**limits(), name: value}), 1)
 
-    def test_a_miss_inside_the_second_decimal_shows(self):
-        limit = limits()["orbit"]
-        line, held = timing.verdict("orbit", limit + 0.04)
-        self.assertFalse(held)
-        self.assertGreater(float(line.split()[1]), limit)
+    def test_a_miss_has_no_more_decimals_than_it_needs(self):
+        limit = limits()["change"]
+        self.assertEqual(timing.verdict("change", limit + 0.04)[0].split()[1], f"{limit + 0.04:.2f}")
+        self.assertEqual(timing.verdict("change", limit + 0.001)[0].split()[1],
+                         f"{limit + 0.001:.3f}")
+
+    def test_a_value_that_holds_keeps_two_decimals(self):
+        for name, limit in limits().items():
+            for value in (limit, limit - 0.001, limit / 3):
+                with self.subTest(name=name, value=value):
+                    line, held = timing.verdict(name, value)
+                    self.assertTrue(held)
+                    self.assertEqual(line.split()[1], f"{value:.2f}")
 
 
 class ExitCodeTest(unittest.TestCase):
@@ -231,6 +247,73 @@ class MainTest(unittest.TestCase):
             status, err = self.run_main(["--gpu", "dgpu"])
         self.assertEqual(status, 3)
         self.assertIn("/dev/dri", err)
+
+    def assert_one_line(self, err, text):
+        self.assertEqual(len(err.splitlines()), 1, err)
+        self.assertIn(text, err)
+
+    def test_an_unexpected_error_is_one_line_and_exit_four(self):
+        with unittest.mock.patch.object(timing, "run", side_effect=RuntimeError("odd\nthing")):
+            status, err = self.run_main(["--gpu", "igpu"])
+        self.assertEqual(status, 4)
+        self.assert_one_line(err, "odd")
+
+    def test_ctrl_c_exits_130(self):
+        with unittest.mock.patch.object(timing, "run", side_effect=KeyboardInterrupt):
+            status, err = self.run_main(["--gpu", "igpu"])
+        self.assertEqual(status, 130)
+        self.assertNotIn("Traceback", err)
+
+    def run_with_fakes(self, process, frames):
+        """(exit status, stderr, the timing.json or None) of a run whose last viewer is `process`
+        and whose measure_frames does `frames`, a mock's side_effect."""
+        real_isdir = os.path.isdir
+        viewer = timing.Viewer("igpu", "unused", "unused.log")
+        viewer.process = process
+        with tempfile.TemporaryDirectory() as out, \
+                unittest.mock.patch.object(timing, "environment_refusal", return_value=None), \
+                unittest.mock.patch.object(timing.os.path, "isdir",
+                                           side_effect=lambda p: p == "/dev/dri" or real_isdir(p)), \
+                unittest.mock.patch.object(timing, "measure_boot",
+                                           return_value=(viewer, "a GPU", [1.0, 2.0, 3.0])), \
+                unittest.mock.patch.object(timing, "measure_frames", side_effect=frames):
+            status, err = self.run_main(["--gpu", "igpu", "--no-build", "--out", out])
+            path = os.path.join(out, "timing.json")
+            if not os.path.exists(path):
+                return status, err, None
+            with open(path, encoding="utf-8") as handle:
+                return status, err, json.load(handle)
+
+    def good_frames(self, _viewer):
+        row = {"p50": 1.0, "p95": 2.0, "update_us": 3, "draw_us": 4}
+        return {"values": {name: limit for name, limit in limits().items() if name != "boot"},
+                "orbit": {"light merc": row}, "switch": {"medium merc": row},
+                "change": {"heavy deep": row}, "memory": {}}
+
+    def test_a_run_whose_viewer_ends_by_itself_exits_zero(self):
+        process = unittest.mock.Mock()
+        status, err, result = self.run_with_fakes(process, self.good_frames)
+        self.assertEqual((status, err), (0, ""))
+        self.assertEqual(result["values"]["boot"], 2.0)
+        process.terminate.assert_called()
+        process.kill.assert_not_called()
+
+    def test_a_last_viewer_that_had_to_be_killed_exits_four(self):
+        process = unittest.mock.Mock()
+        process.wait.side_effect = [subprocess.TimeoutExpired("viewer", 1), 0]
+        status, err, _ = self.run_with_fakes(process, self.good_frames)
+        self.assertEqual(status, 4)
+        self.assert_one_line(err, "SIGTERM")
+        process.kill.assert_called()
+
+    def test_a_failed_or_interrupted_measurement_ends_the_viewer(self):
+        for error, code in ((ValueError("odd"), 4), (KeyboardInterrupt(), 130)):
+            with self.subTest(code=code):
+                process = unittest.mock.Mock()
+                status, _, result = self.run_with_fakes(process, error)
+                self.assertEqual(status, code)
+                self.assertIsNone(result)
+                process.terminate.assert_called()
 
 
 if __name__ == "__main__":
