@@ -548,8 +548,7 @@ class GameServer {
     ///   [0, k_max_teams] or k_zone_closed; the active mode is not slice wars (whose front owns the
     ///   zones). A violation returns false and changes nothing.
     /// \detail Lasts until the next setModeRules or resetWorld, which restore the authored owners;
-    /// in
-    ///   CTF the entry of a zone whose flag is seeded is overwritten by the next tick.
+    ///   in CTF the entry of a zone whose flag is seeded is overwritten by the next tick.
     ///   Returns true on success; matchStateData() carries the new owners from then on.
     [[nodiscard]] bool setZoneOwners(std::vector<std::uint8_t> owners);
 

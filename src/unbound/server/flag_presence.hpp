@@ -50,9 +50,8 @@ enum class FlagSeed : std::uint8_t { k_none, k_merc, k_numbered };
                                                          std::string_view map_stem);
 
 /// \brief Which flags that capture no zone a match under `rules` seeds: k_numbered for k_two_flag,
-/// k_merc for
-///   k_one_flag; for k_none, k_numbered when `rules.kind` is ModeKind::k_roam (free play and the
-///   tutorial keep the team flags), else k_none. Pure; total.
+///   k_merc for k_one_flag; for k_none, k_numbered when `rules.kind` is ModeKind::k_roam (free play
+///   and the tutorial keep the team flags), else k_none. Pure; total.
 [[nodiscard]] FlagSeed flagSeedFor(ModeRules const& rules);
 
 /// \brief Whether a match under `rules` puts the zones' flags in play: `rules.kind` is
