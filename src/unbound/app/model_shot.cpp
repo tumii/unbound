@@ -227,6 +227,7 @@ int runModelShot(std::vector<std::string> const& args, std::ostream& err) {
     }
     scene_input.ego_player = colorOf(spec.body_color);
     scene_input.ego_effect = colorOf(spec.effect_color);
+    scene_input.ego_gender = spec.gender;
     scene_input.flags = world.flags;
     scene_input.presentation = presentation;
     scene_input.agent_frac = 1.0;

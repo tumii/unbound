@@ -16,11 +16,11 @@ namespace unbound {
 
 namespace {
 
-constexpr std::array<std::string_view, 22> k_keys{
-    "suit",       "suit_model", "mesh_armor", "melee",           "weapon_1",        "weapon_2",
-    "weapon_3",   "weapon_4",   "arm_item",   "grenade_chassis", "grenade_payload", "arm_weapon",
-    "in_hand",    "team",       "flag",       "body_color",      "effect_color",    "look_yaw",
-    "look_pitch", "camera_at",  "look_at",    "settle_ms"};
+constexpr std::array<std::string_view, 23> k_keys{
+    "suit",       "suit_model", "mesh_armor", "gender",   "melee",           "weapon_1",
+    "weapon_2",   "weapon_3",   "weapon_4",   "arm_item", "grenade_chassis", "grenade_payload",
+    "arm_weapon", "in_hand",    "team",       "flag",     "body_color",      "effect_color",
+    "look_yaw",   "look_pitch", "camera_at",  "look_at",  "settle_ms"};
 
 constexpr std::array<std::string_view, 7> k_in_hand_names{
     "default", "melee", "weapon_1", "weapon_2", "weapon_3", "weapon_4", "arm"};
@@ -121,6 +121,10 @@ FieldResult applyField(ModelShotSpec* spec, std::string_view key, std::string_vi
     } else if (key == "mesh_armor") {
         if (value != "true" && value != "false") return FieldResult::k_invalid;
         spec->mesh_armor = value == "true";
+    } else if (key == "gender") {
+        std::optional<Gender> const gender = genderFromName(value);
+        if (!gender) return FieldResult::k_invalid;
+        spec->gender = *gender;
     } else if (auto const token_key = std::ranges::find(k_model_loadout_keys, key);
                token_key != k_model_loadout_keys.end()) {
         if (!isLoadoutToken(value)) return FieldResult::k_invalid;
@@ -235,6 +239,7 @@ std::vector<std::string> modelShotArgs(ModelShotSpec const& spec) {
         std::string(suit::name(spec.suit)),
         spec.suit_model,
         spec.mesh_armor ? "true" : "false",
+        std::string(genderName(spec.gender)),
         spec.loadout_tokens[0],
         spec.loadout_tokens[1],
         spec.loadout_tokens[2],

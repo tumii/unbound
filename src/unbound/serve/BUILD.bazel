@@ -370,6 +370,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/common:fundamental_types",
+        "//unbound/common:gender",
         "//unbound/common:suit",
     ],
 )

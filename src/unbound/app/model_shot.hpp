@@ -76,9 +76,9 @@ inline constexpr int k_model_shot_height_px = 720;
 ///   stage feeding modelShotHoldInput every tick, then renders one 1280x720 frame in the
 ///   third-person view with modelShotCamera as the camera override and writes it as a PNG to the
 ///   `--out` path (parent directory created if absent). The picture is the suit alone: the spec's
-///   suit model, mesh armour and colours, no HUD, no debug panel, no nameplate or health bar, no
-///   flag CAPTURE/RETURN markers (the HUD state is drawn with `overlays_hidden`, which hides the
-///   HUD and every world overlay).
+///   suit model, mesh armour, gender and colours, no HUD, no debug panel, no nameplate or health
+///   bar, no flag CAPTURE/RETURN markers (the HUD state is drawn with `overlays_hidden`, which
+///   hides the HUD and every world overlay).
 /// \todo ISSUE 26-10-18-08 Model shot: framing leftover
 /// \detail Every diagnostic line is written to `err` (the caller passes std::cerr for the real
 ///   mode). Returns 0 on success; 2 for a bad spec, after writing "model-shot: <parser message>"
