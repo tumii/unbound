@@ -112,9 +112,9 @@ What the code already does, so no piece rebuilds it:
    `MatchEventData::zone_index` on the wire, and `winner_team` = the zone's owner at the event, so the owner hears the flag alarm; the overview's flag team is the owner; replay facts leave zone flags out of passes.
 4b. **Messages and markers**: `Pair: normal`, needs 4. State: merged, plan deleted.
    Log and announcement name the base ("[SIDE BASE FLAG]") with a tone per viewer; flag markers, spectator rows and voice timers follow the owner.
-4c. **Look of flag and zone**: `PLAN-capture-zones-4c-look.md`, `Pair: normal`, needs 2b (the minimap's flag colour comes with 4). State: in flight.
+4c. **Look of flag and zone**: `Pair: normal`, needs 2b. State: merged, plan deleted. The neutral zone is a hueless grey (`spawnZoneEffect`), the flag MERC's red.
    The MERC flag in its owner's colours in 3D, 2D and on the compass; the neutral zone on every player's spawn screen; the scene viewer's `--zone-owner`. Touches the renderers: write to the visual fidelity session first.
-4d. **The structure mark in the map**: `PLAN-capture-zones-4d-mark.md`, `Pair: normal`, needs 1. State: ready.
+4d. **The structure mark in the map**: `PLAN-capture-zones-4d-mark.md`, `Pair: normal`, needs 1. State: in flight.
    `"outline_color": "team"` on a structure, resolved by the bake to the nearest spawn zone; map format version 3; editor; the three boxes of `ubdev_side_base`. Rebuilds nearly everything and bakes every map again.
 4e. **Team outlines drawn**: `PLAN-capture-zones-4e-outline.md`, `Pair: normal`, needs 4c and 4d. State: ready.
    Marked structures take the live team colour of their base in 3D, the 3D map view and the 2D side view. Adds P-FUNNEL-46. Touches the renderers, as 4c.
@@ -123,17 +123,17 @@ What the code already does, so no piece rebuilds it:
 ## Branch state (orchestrator)
 
 - Forked from `main` at 7a2dc00e8; `main` last merged in: never.
-- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b, 3, 3b, 4 and 4b (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage 1223 of 1223. Smoke has not run on any of it.
+- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b, 3, 3b, 4, 4b and 4c (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage 1223 of 1223. Smoke has not run on any of it.
 - Open issue files the branch filed: none.
 - Overlap with `feature/visual-fidelity-opus-5-6` (its session, 2026-12-31), for pieces 2 and 4: that branch has rebuilt the flag drawing and none of it is on `main`: new `flag_form.*` and `flag_cloth.*`, `flag_mesh.*` mostly rewritten, uploads in `suit_mesh_upload.*`, drawing in `renderer3d_impl.cpp`. Keep the owner-colour rule in one small function outside `flag_mesh.*`, so it can be put onto the new meshes. Open there now, best left alone: `entity_effects.*`, `entity_renderer.*`, `primitives.*`, `renderer.*`, `renderer3d_impl.cpp`, `ski_dish.*`. The orchestrator writes to that session before a piece that changes the flag's state or colour in the renderers starts.
 
 ## In flight (orchestrator)
 
-Piece 4c, coder running in a worktree of its own (`git worktree list`), branched from this commit.
+Piece 4d, coder running in a worktree of its own (`git worktree list`), branched from this commit.
 
 ## Resume here (orchestrator)
 
-Order: piece 4c, then 4d, 4e, one at a time. The visual fidelity session (`free-12-21`) knows of all three and agrees: 4e keeps its work in `team_outline.*` with few lines of calls in the renderers, and asks first before it changes `structure.frag` or its uniforms; a trial merge with that branch shows the fit; that session offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`). The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
+Order: piece 4d, then 4e, one at a time. The visual fidelity session (`free-12-21`) knows of all three and agrees: 4e keeps its work in `team_outline.*` with few lines of calls in the renderers, and asks first before it changes `structure.frag` or its uniforms; a trial merge with that branch shows the fit; that session offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`). The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
 `main` is not merged in yet: the merge touches `.claude/skills`, which the sandbox protects, so the developer runs `git -C .claude/worktrees/capture-zones merge main`. Until then the branch's agent files still name the older smoke rule, so briefs state the test rule themselves: `bazel test --config=quiet //...` (cached), no smoke. Piece 2 overlaps `main` in `unbound/state/BUILD.bazel` only.
 
 ## Leftovers for the cleanup plan (orchestrator)
@@ -177,6 +177,12 @@ From piece 4:
 From piece 4b:
 - After a map change an event line still on screen (up to 15 s, an announcement 2.5 s) looks its zone up in the new map, so "[SIDE BASE FLAG]" can turn into another zone's name: `shell.cpp`, the `announcementsFrom` and `eventLogFrom` calls. Neither the host, local nor client session empties `match_event_ring` on a map change.
 - A cap on the length of a zone name in the bake (the plan's own follow-up).
+
+From piece 4c:
+- `tools/scene_replay` refuses `--flag-ahead` but silently ignores `--zone-owner`: add it to `firstStagingOption` (`scene_replay_args.cpp` 46), the header's list and the test.
+- Decide: in a team mode other than CTF a map with a flag zone keeps it neutral all match, so players see a grey side base nobody can take. Hide it there, or leave it.
+- At the join with the visual fidelity branch: `addFlag` needs two teams, `flagTeam(flag)` for the colours and `flag.spawn.team_id` for the faction (mesh, glow, skin); the marker's colour read must end up as `flagTeam`, too. An owned side base flag is hard to tell from that team's home flag beyond about 10 m (same cloth, only the pole differs): the rebuilt MERC flag should be known by its outline alone. Shoot both from 60 m after the join (P-FUNNEL-46 names that distance).
+- Seen in the pictures, older than this branch: the red CAPTURE marker is dim on a night sky (about 2.9:1), and a carrier's nameplate is hard to read on the bright cloth (ISSUE 26-12-17-03 is near it).
 
 For 4d, which rebuilds nearly everything anyway, two comments in wide headers: `unbound/game/match_event.hpp`, a zone flag's `winner_team` is the team that owned the zone before the step (`rules/match.hpp`, step 3, is right), not "when the event happened"; `unbound/state/events.hpp`, `FlagEvent::flag_team` is `FlagSpawn::team_id`, so 0 for every zone flag, owned or not.
 
