@@ -18,8 +18,8 @@ The developer went unattended after the spawn marker merge. His words: coordinat
 - O1 `feature/capture-zones` needs `main` merged in before its end. The merge changes files under `.claude/skills`, which my sandbox keeps read-only, and I may not go around that. One command from the repo root does it, when no agent works on that branch: `git -C .claude/worktrees/capture-zones merge main`. The first pieces can run without it.
 - O2 To playtest: P-HUD-68, the large scoreboard on Shift+Tab, with game version 2653C on every machine.
 - O3 The last debt-critic audit was on 2026-12-06, more than two weeks ago; I can run one on your word.
-- O4 The finished worktrees of the capture-zones pieces cannot be removed without force: the sandbox left an empty `.vscode` in each. Nothing in them is needed, both branches are merged. `git worktree remove --force .claude/worktrees/agent-ad4ab5f33d2cfff1b` and the same for `agent-a41016a8ec4836ceb`, `agent-a0b1c5a002aceefaa` and `agent-af6af395d24f30d31`; later ones are added here.
-- O5 Capture zones piece 4 (the look): which pair runs it? The planner recommends `art-ultra`. The plan itself is not written yet.
+- O4 The finished worktrees of the capture-zones pieces cannot be removed without force: the sandbox left an empty `.vscode` in each. Nothing in them is needed, both branches are merged. `git worktree remove --force .claude/worktrees/agent-ad4ab5f33d2cfff1b` and the same for `agent-a41016a8ec4836ceb`, `agent-a0b1c5a002aceefaa`, `agent-af6af395d24f30d31` and `agent-a3101622ff91d429f`; later ones are added here.
+- O5 Capture zones piece 4c (the look) waits for two decisions: does a player see a side base on the spawn screen before his team owns it (recommended: yes, grey and not pickable), and which pair builds it (recommended: `art-ultra`). Pieces 4 and 4b run without them.
 
 ## Plans
 
@@ -71,3 +71,10 @@ When a side base is lost, the server forgets picks in it, refuses new ones and t
 MERGED b94de0bb1 into the feature branch; only plan files differ from the reviewed tree: unit stage green (1222), the other three gates green. Smoke deferred to the branch end.
 Checklist (on the branch): STATUS unchanged (its summary holds); status/modes.md touched; issues unchanged (leftovers in the runway); PLAYTEST unchanged (a step comes with piece 3b); KEYS, MAP unchanged; plan removed, runway state rewritten; worktree: O4.
 Runs: coder 28 calls, 39 min; tester 48, 9 min; reviewer 30, 4 min; 11 files.
+
+### Capture zones piece 3b: lost spawns in local play and on the client (feature/capture-zones)
+
+The spawn screen no longer offers a lost spot, local play follows the host's rule, and the shell ignores the previous map's zone owners when their number does not fit. One fix round: at go-live over the suit cap the loss was reported twice; the one-line fix was read by me instead of a second review. Leftovers are in the runway ("From piece 3b").
+MERGED 9ac8ffa94 into the feature branch; only plan files differ from the tested tree: unit stage green (1223), the other three gates green. Smoke deferred to the branch end.
+Checklist (on the branch): STATUS unchanged (its summary holds); status/modes.md and status/network.md touched; issues unchanged (leftovers in the runway); PLAYTEST unchanged (P-FUNNEL-45 held in the runway); KEYS, MAP unchanged; plan removed, runway state rewritten; worktree: O4.
+Runs: coder 26 calls, 13 min, fix 6, 4 min; tester 68, 15 min; reviewer 31, 3 min; 23 files.
