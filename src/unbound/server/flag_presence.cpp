@@ -2,12 +2,14 @@
 
 #include "src/unbound/server/flag_presence.hpp"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "src/unbound/physics/flag.hpp"
+#include "unbound/kinematics/flag.hpp"
 
 namespace unbound {
 
@@ -58,10 +60,22 @@ FlagSeed flagSeedFor(ModeRules const& rules) {
     return rules.kind == ModeKind::k_roam ? FlagSeed::k_numbered : FlagSeed::k_none;
 }
 
+bool seedsZoneFlags(ModeRules const& rules) { return rules.kind == ModeKind::k_ctf; }
+
+bool flagSeedChanges(GameMap const& map, ModeRules const& from, ModeRules const& to) {
+    if (flagSeedFor(from) != flagSeedFor(to)) return true;
+    return seedsZoneFlags(from) != seedsZoneFlags(to) &&
+           std::ranges::any_of(map.objectives, [](MapObjective const& objective) {
+               return objective.kind == ObjectiveKind::k_flag_stand && objective.zone_index >= 0;
+           });
+}
+
 std::vector<FlagState> seededFlags(GameMap const& map, ModeRules const& rules) {
     std::vector<FlagState> flags = initialFlags(map);
     FlagSeed const seed = flagSeedFor(rules);
-    std::erase_if(flags, [seed](FlagState const& flag) {
+    bool const zone_flags = seedsZoneFlags(rules);
+    std::erase_if(flags, [seed, zone_flags](FlagState const& flag) {
+        if (isZoneFlag(flag)) return !zone_flags;
         bool const merc = flag.spawn.team_id == k_merc_team;
         return seed == FlagSeed::k_none || (seed == FlagSeed::k_merc) != merc;
     });

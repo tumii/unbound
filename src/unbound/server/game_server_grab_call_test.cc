@@ -21,6 +21,8 @@
 #include "unbound/game/voice_line.hpp"
 #include "unbound/game/voice_rate.hpp"
 #include "unbound/game/voice_rules.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
@@ -170,6 +172,46 @@ TEST(GameServerGrabCallTest, GoingLiveEmptiesAWarmupCall) {
     (void)rig.server.forceReady();
     ASSERT_TRUE(rig.goLive());
     EXPECT_FALSE(rig.server.grabCallZero(rig.a).has_value());
+}
+
+// ctfMap with a flag zone and the stand of its flag.
+GameMap zonedCtfMap() {
+    GameMap map = ctfMap();
+    map.zones.resize(1);
+    map.zones[0].kind = MapZoneKind::k_flag;
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 0, 0.0, 0.0, 0.0, 0});
+    return map;
+}
+
+TEST(GameServerGrabCallTest, GrabbingAZoneFlagKeepsTheZeroAndGrabbingTheEnemyFlagErasesIt) {
+    for (bool const zone : {true, false}) {
+        SCOPED_TRACE(zone);
+        CtfRig rig;
+        PlayerState a = makeAgent(20'000.0, 0.0, rig.a);
+        a.spawn.team_id = 1;
+        PlayerState b = makeAgent(23'000.0, 0.0, rig.b);
+        b.spawn.team_id = 2;
+        WorldState fresh;
+        fresh.agents = {a, b};
+        rig.server.resetWorld(zonedCtfMap(), fresh);
+        ASSERT_TRUE(rig.goLive());
+        ASSERT_EQ(rig.server.admitVoiceCall(rig.a, grabTime(2)).kind, Kind::k_said);
+        std::optional<TickPoint> const zero = rig.server.grabCallZero(rig.a);
+        ASSERT_TRUE(zero.has_value());
+
+        ASSERT_TRUE(
+            rig.server.resetAgent(rig.a, makeAgent(zone ? 0.0 : k_enemy_stand_x_mm, 0.0, rig.a)));
+        bool grabbed = false;
+        for (int t = 0; t < 10 && !grabbed; ++t) {
+            rig.server.tick();
+            for (FlagEvent const& e : rig.server.events().flags) {
+                grabbed |= e.kind == FlagEventKind::k_grabbed && e.agent == rig.a &&
+                           e.flag_team == (zone ? 0 : 2);
+            }
+        }
+        ASSERT_TRUE(grabbed) << "test setup: A must grab the flag";
+        EXPECT_EQ(rig.server.grabCallZero(rig.a), zone ? zero : std::nullopt);
+    }
 }
 
 // Smoke: A optionally calls "grabbing in 5s", the world steps 5 s, A is placed on the enemy

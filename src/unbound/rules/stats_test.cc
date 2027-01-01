@@ -124,6 +124,31 @@ TEST(FoldStepStatsTest, AnAgentZeroReturnCreditsAgentZeroATimedOneDoesNot) {
     EXPECT_EQ(stats[0].returns, 1) << "the ground return counts, the timed one does not";
 }
 
+TEST(FoldStepStatsTest, AZoneFlagsCaptureAndReturnCreditNobodyAndCreateNoRow) {
+    for (bool const zone : {true, false}) {
+        SCOPED_TRACE(zone);
+        StatsTable stats;
+        WorldStepEvents events;
+        events.flags = {
+            FlagEvent{.kind = FlagEventKind::k_captured, .agent = 1},
+            FlagEvent{
+                .kind = FlagEventKind::k_returned, .agent = 2, .origin = FlagEventOrigin::k_ground},
+            FlagEvent{
+                .kind = FlagEventKind::k_returned, .agent = 0, .origin = FlagEventOrigin::k_air}};
+        if (zone) {
+            for (FlagEvent& e : events.flags) e.zone_index = 0;
+        }
+        foldStepStats(stats, events, {});
+        if (zone) {
+            EXPECT_TRUE(stats.empty());
+        } else {
+            EXPECT_EQ(stats[1].captures, 1);
+            EXPECT_EQ(stats[2].returns, 1);
+            EXPECT_EQ(stats[0].returns, 1);
+        }
+    }
+}
+
 TEST(FoldStepStatsTest, TopSpeedKeepsTheMaximumOverSteps) {
     StatsTable stats;
     std::vector<PlayerState> fast = {agentMoving(1, 3000, 4000)};

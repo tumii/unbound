@@ -1823,6 +1823,192 @@ TEST(FoldMatchStatsRolePointsTest, HoldingTheOwnTeamsFlagIsNoCarry) {
     EXPECT_FALSE(sim.tracker.memory.last_carry.contains(1));
 }
 
+// --- Zone flags ------------------------------------------------------------------------------
+
+constexpr std::int64_t k_merc_flag_x = 3'000'000;
+constexpr std::int64_t k_zone_flag_x = 5'000'000;
+
+FlagState teamZeroFlag(std::int64_t x, std::int32_t zone_index) {
+    FlagState f;
+    f.spawn.team_id = 0;
+    f.spawn.stand = at(x, 0);
+    f.spawn.zone_index = zone_index;
+    f.live.position = at(x, 0);
+    return f;
+}
+FlagState mercFlag() { return teamZeroFlag(k_merc_flag_x, k_flag_no_zone); }
+FlagState zoneFlag() { return teamZeroFlag(k_zone_flag_x, 0); }
+
+// One flag event and the state it leaves its flag in.
+struct FlagMove {
+    std::size_t flag = 0;
+    FlagEventKind kind = FlagEventKind::k_grabbed;
+    std::uint64_t agent = 0;
+    FlagEventOrigin origin = FlagEventOrigin::k_none;
+    FlagPhase phase = FlagPhase::k_home;
+    std::uint32_t launches = 0;
+};
+
+FlagMove standGrab(std::size_t flag, std::uint64_t agent) {
+    return {flag, FlagEventKind::k_grabbed, agent, FlagEventOrigin::k_stand, FlagPhase::k_carried,
+            0};
+}
+FlagMove throwOf(std::size_t flag, std::uint64_t agent) {
+    return {flag, FlagEventKind::k_thrown, agent, FlagEventOrigin::k_none, FlagPhase::k_flying, 1};
+}
+FlagMove catchOf(std::size_t flag, std::uint64_t agent) {
+    return {flag, FlagEventKind::k_grabbed, agent, FlagEventOrigin::k_air, FlagPhase::k_carried, 1};
+}
+FlagMove captureOf(std::size_t flag, std::uint64_t agent) {
+    return {flag, FlagEventKind::k_captured, agent, FlagEventOrigin::k_none, FlagPhase::k_home, 1};
+}
+
+// One step with `moves`, in order.
+void stepMoves(Sim& sim, std::vector<FlagMove> const& moves) {
+    WorldStepEvents events;
+    for (FlagMove const& m : moves) {
+        FlagEvent e;
+        e.kind = m.kind;
+        e.agent = m.agent;
+        e.flag_team = sim.world.flags[m.flag].spawn.team_id;
+        e.agent_team = sim.match.teams[m.agent];
+        e.origin = m.origin;
+        e.zone_index = sim.world.flags[m.flag].spawn.zone_index;
+        events.flags.push_back(e);
+    }
+    sim.step(events, [&](WorldState& after) {
+        for (FlagMove const& m : moves) {
+            FlagLive& live = after.flags[m.flag].live;
+            live.phase = m.phase;
+            live.holder = m.phase == FlagPhase::k_carried ? m.agent : 0;
+            live.launches = m.launches;
+        }
+    });
+}
+
+// A RoleSim with the zone flag as flag 2.
+struct ZoneSim : RoleSim {
+    static constexpr std::size_t k_team_flag = 1;
+    static constexpr std::size_t k_zone_flag = 2;
+    ZoneSim() { world.flags.push_back(zoneFlag()); }
+};
+
+TEST(FoldMatchStatsZoneFlagTest, AGrabPassAndCaptureOfAZoneFlagLeaveRowsAndCarriesUntouched) {
+    for (std::size_t const flag : {ZoneSim::k_zone_flag, ZoneSim::k_team_flag}) {
+        bool const zone = flag == ZoneSim::k_zone_flag;
+        SCOPED_TRACE(zone);
+        ZoneSim sim;
+        for (FlagMove const& m :
+             {standGrab(flag, 1), throwOf(flag, 1), catchOf(flag, 3), captureOf(flag, 3)}) {
+            stepMoves(sim, {m});
+            EXPECT_EQ(sim.tracker.memory.last_carry.empty(), zone) << static_cast<int>(m.kind);
+        }
+        if (zone) {
+            EXPECT_TRUE(sim.tracker.match.rows.empty());
+            EXPECT_TRUE(sim.tracker.map.rows.empty());
+        } else {
+            EXPECT_EQ(sim.row(1).grabs, 1);
+            EXPECT_TRUE(sim.row(1).longest_pass.set);
+            EXPECT_EQ(sim.row(1).capture_assists, 1);
+            EXPECT_TRUE(sim.row(3).quickest_conversion.set);
+            EXPECT_GT(sim.points(1), 0);
+        }
+        EXPECT_EQ(sim.tracker.match.base[3].captures, zone ? 0 : 1);
+    }
+}
+
+TEST(FoldMatchStatsZoneFlagTest, AKillAfterAZoneFlagsStandGrabIsNoKillAroundAGrab) {
+    for (std::size_t const flag : {ZoneSim::k_zone_flag, ZoneSim::k_team_flag}) {
+        bool const zone = flag == ZoneSim::k_zone_flag;
+        SCOPED_TRACE(zone);
+        ZoneSim sim;
+        stepMoves(sim, {standGrab(flag, 1)});
+        sim.kill(3, 4);
+        EXPECT_EQ(sim.row(3).kills_after_own_grab, zone ? 0 : 1);
+        EXPECT_EQ(sim.points(3) > 0, !zone);
+    }
+}
+
+TEST(FoldMatchStatsZoneFlagTest, DamageAndAKillBesideAZoneFlagAreNearNoFlagWhoeverOwnsIt) {
+    for (std::uint8_t const owner : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+        SCOPED_TRACE(int{owner});
+        ZoneSim sim;
+        sim.world.flags[ZoneSim::k_zone_flag].live.owner_team = owner;
+        sim.agent(2).live.body.position = at(k_zone_flag_x, 1);
+        sim.damage({hit(1, 2, 10)});
+        sim.kill(1, 2);
+        EXPECT_EQ(sim.row(1).damage_on_defense, 0);
+        EXPECT_EQ(sim.row(1).damage_on_offense, 0);
+        EXPECT_EQ(sim.row(1).kills_near_enemy_flag, 0);
+        EXPECT_EQ(sim.row(1).kills_near_own_flag, 0);
+        EXPECT_EQ(sim.points(1), 0);
+    }
+    ZoneSim team;
+    team.agent(2).live.body.position = at(k_enemy_flag_x, 1);
+    team.damage({hit(1, 2, 10)});
+    team.kill(1, 2);
+    EXPECT_EQ(team.row(1).damage_on_defense, 10);
+    EXPECT_EQ(team.row(1).kills_near_enemy_flag, 1);
+    EXPECT_GT(team.points(1), 0);
+}
+
+TEST(FoldMatchStatsZoneFlagTest, KillingAZoneFlagsCarrierIsNoCarrierKillOrAssist) {
+    for (std::size_t const flag : {ZoneSim::k_zone_flag, ZoneSim::k_team_flag}) {
+        bool const zone = flag == ZoneSim::k_zone_flag;
+        SCOPED_TRACE(zone);
+        ZoneSim sim;
+        stepMoves(sim, {standGrab(flag, 1)});
+        sim.damage({hit(4, 1, 10)});
+        sim.kill(2, 1);
+        EXPECT_EQ(sim.row(4).assists, 1) << "an assist either way";
+        EXPECT_EQ(sim.row(2).carrier_kills, zone ? 0 : 1);
+        EXPECT_EQ(sim.row(4).carrier_assists, zone ? 0 : 1);
+        EXPECT_EQ(sim.points(2) > 0, !zone);
+        EXPECT_EQ(sim.points(4) > 0, !zone);
+    }
+}
+
+// The MERC flag's run from its stand to a capture and the death of one of its carriers beside its
+// stand, with the zone flag run by the other team in the same steps (`zone`) or without one.
+ZoneSim mercRun(std::size_t merc, std::optional<std::size_t> zone) {
+    ZoneSim sim;
+    sim.world.flags.resize(2);
+    sim.world.flags.insert(sim.world.flags.end(), zone ? 2 : 1, mercFlag());
+    if (zone) sim.world.flags[*zone] = zoneFlag();
+    auto const both = [&](std::vector<FlagMove> moves, std::vector<FlagMove> const& zone_moves) {
+        if (zone) {
+            moves.insert(*zone < merc ? moves.begin() : moves.end(), zone_moves.begin(),
+                         zone_moves.end());
+        }
+        stepMoves(sim, moves);
+    };
+    std::size_t const z = zone.value_or(0);
+    both({standGrab(merc, 1)}, {standGrab(z, 2)});
+    both({throwOf(merc, 1)}, {throwOf(z, 2)});
+    both({}, {catchOf(z, 4)});
+    both({catchOf(merc, 3)}, {captureOf(z, 4)});
+    both({captureOf(merc, 3)}, {standGrab(z, 2)});
+    sim.agent(1).live.body.position = at(k_merc_flag_x, 1);
+    sim.kill(4, 1);
+    return sim;
+}
+
+TEST(FoldMatchStatsZoneFlagTest, TheMercFlagsStatsAreTheSameWithAZoneFlagOnEitherSideOfIt) {
+    ZoneSim const alone = mercRun(2, std::nullopt);
+    ASSERT_EQ(alone.row(1).grabs, 1);
+    ASSERT_TRUE(alone.row(1).longest_pass.set);
+    ASSERT_EQ(alone.row(1).capture_assists, 1);
+    ASSERT_EQ(alone.row(4).carrier_kills, 1);
+    ASSERT_EQ(alone.row(4).kills_near_enemy_flag, 1);
+    for (bool const zone_first : {true, false}) {
+        SCOPED_TRACE(zone_first);
+        ZoneSim const beside = zone_first ? mercRun(3, 2) : mercRun(2, 3);
+        EXPECT_TRUE(beside.tracker.match.rows == alone.tracker.match.rows);
+        EXPECT_TRUE(beside.tracker.map.rows == alone.tracker.map.rows);
+        EXPECT_TRUE(beside.tracker.match.base == alone.tracker.match.base);
+    }
+}
+
 TEST(MatchStatsResetTest, ClearingWindowsEmptiesRecentKillsAndLastCarry) {
     StatsMemory memory;
     memory.recent_kills.push_back(KillRecord{tickFromNanos(5), 3, 1, R::k_offense});

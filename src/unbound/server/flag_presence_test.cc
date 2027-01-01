@@ -12,6 +12,8 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/physics/flag.hpp"
@@ -299,6 +301,97 @@ TEST(SeededFlagsTest, TheMapsFlagModesAreNotConsulted) {
     EXPECT_EQ(teamsOf(seededFlags(map, rulesFor(ModeKind::k_ctf))),
               (std::vector<std::uint8_t>{2, 1}));
     EXPECT_EQ(teamsOf(seededFlags(map, rabbitRules())), (std::vector<std::uint8_t>{0}));
+}
+
+// --- zone flags ---------------------------------------------------------------------------
+
+// Every mode of k_all_mode_kinds and every preset, by name.
+std::vector<std::pair<std::string, ModeRules>> everyMode() {
+    std::vector<std::pair<std::string, ModeRules>> modes;
+    for (ModeKind const kind : k_all_mode_kinds) {
+        modes.emplace_back(std::string(modeName(kind)), rulesFor(kind));
+    }
+    for (ModePreset const& preset : k_mode_presets) {
+        modes.emplace_back(std::string(preset.name), withModePreset(rulesFor(preset.kind), preset));
+    }
+    return modes;
+}
+
+// threeStandMap plus a team-0 stand linked to zone 0, second among the objectives.
+GameMap linkedStandMap() {
+    GameMap map = threeStandMap();
+    map.zones.resize(1);
+    map.zones[0].kind = MapZoneKind::k_flag;
+    MapObjective linked = standOf(0, 9000.0);
+    linked.zone_index = 0;
+    map.objectives.insert(map.objectives.begin() + 1, linked);
+    return map;
+}
+
+// Team and zone of each flag, in order.
+std::vector<std::pair<int, std::int32_t>> teamsAndZones(std::vector<FlagState> const& flags) {
+    std::vector<std::pair<int, std::int32_t>> out;
+    for (FlagState const& f : flags) out.emplace_back(f.spawn.team_id, f.spawn.zone_index);
+    return out;
+}
+
+TEST(SeedsZoneFlagsTest, OnlyCtfPutsTheZonesFlagsInPlay) {
+    for (auto const& [name, rules] : everyMode()) {
+        EXPECT_EQ(seedsZoneFlags(rules), name == modeName(ModeKind::k_ctf)) << name;
+    }
+}
+
+TEST(SeededFlagsTest, EachModeKeepsItsOwnFlagsOfAMapWithALinkedStandInObjectiveOrder) {
+    using Flags = std::vector<std::pair<int, std::int32_t>>;
+    GameMap const map = linkedStandMap();
+    for (auto const& [name, rules] : everyMode()) {
+        SCOPED_TRACE(name);
+        Flags want;
+        if (name == "ctf") {
+            want = {{2, k_flag_no_zone}, {0, 0}, {1, k_flag_no_zone}};
+        } else if (name == "slice_wars" || name == "roam") {
+            want = {{2, k_flag_no_zone}, {1, k_flag_no_zone}};
+        } else if (name == "rabbit" || name == "ftdm") {
+            want = {{0, k_flag_no_zone}};
+        }
+        std::vector<FlagState> const seeded = seededFlags(map, rules);
+        EXPECT_EQ(teamsAndZones(seeded), want);
+        for (FlagState const& f : seeded) {
+            EXPECT_EQ(f.live.phase, FlagPhase::k_home);
+            EXPECT_EQ(f.live.owner_team, 0);
+        }
+    }
+}
+
+TEST(FlagSeedChangesTest, RoamAndCtfDifferOnlyOnAMapWithALinkedStand) {
+    ModeRules const roam = rulesFor(ModeKind::k_roam);
+    ModeRules const ctf = rulesFor(ModeKind::k_ctf);
+    EXPECT_TRUE(flagSeedChanges(linkedStandMap(), roam, ctf));
+    EXPECT_FALSE(flagSeedChanges(threeStandMap(), roam, ctf));
+}
+
+TEST(FlagSeedChangesTest, TheSameModeNeverChangesAndCtfToRabbitAlwaysDoes) {
+    ModeRules const ctf = rulesFor(ModeKind::k_ctf);
+    for (GameMap const& map : {linkedStandMap(), threeStandMap(), GameMap{}}) {
+        EXPECT_FALSE(flagSeedChanges(map, ctf, ctf));
+        EXPECT_TRUE(flagSeedChanges(map, ctf, rabbitRules()));
+        EXPECT_FALSE(flagSeedChanges(map, rulesFor(ModeKind::k_tdm), rulesFor(ModeKind::k_duel)));
+    }
+}
+
+TEST(FlagSeedChangesTest, EveryPairIsSymmetricAndTellsWhetherOtherStandsAreKept) {
+    GameMap const linked = linkedStandMap();
+    GameMap const unlinked = threeStandMap();
+    for (auto const& [from_name, from] : everyMode()) {
+        for (auto const& [to_name, to] : everyMode()) {
+            SCOPED_TRACE(::testing::Message() << from_name << " -> " << to_name);
+            EXPECT_EQ(flagSeedChanges(linked, from, to), flagSeedChanges(linked, to, from));
+            EXPECT_EQ(
+                flagSeedChanges(linked, from, to),
+                teamsAndZones(seededFlags(linked, from)) != teamsAndZones(seededFlags(linked, to)));
+            EXPECT_EQ(flagSeedChanges(unlinked, from, to), flagSeedFor(from) != flagSeedFor(to));
+        }
+    }
 }
 
 // --- smoke: the ftdm preset on ubd_cave ---------------------------------------------------

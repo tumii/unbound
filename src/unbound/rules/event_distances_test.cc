@@ -361,6 +361,66 @@ TEST(FoldEventOriginsTest, TwoFlagsThrowsAreKeptApart) {
     EXPECT_EQ(d.flag_mm[1], 3000);
 }
 
+// ---- zone flags ----
+
+constexpr std::uint8_t k_merc_flag = 0;
+
+FlagEvent zoneEvent(FlagEventKind kind, std::uint64_t agent,
+                    FlagEventOrigin origin = FlagEventOrigin::k_none) {
+    FlagEvent e = flagEvent(kind, agent, k_merc_flag, origin);
+    e.zone_index = 0;
+    return e;
+}
+
+FlagState zoneFlag(Vec3Point<ExactLength> stand, Vec3Point<ExactLength> position) {
+    FlagState f = flag(k_merc_flag, stand, position);
+    f.spawn.zone_index = 0;
+    return f;
+}
+
+TEST(FoldEventOriginsTest, AZoneFlagsThrowCatchAndReturnGiveZeroAndKeepARememberedMercThrow) {
+    EventOrigins o;
+    WorldState const thrown = world({body(1, at(0, 0, 0))});
+    (void)foldEventOrigins(o, thrown, thrown,
+                           flags({flagEvent(FlagEventKind::k_thrown, 1, k_merc_flag)}));
+
+    // Each in a step of its own, thrown from elsewhere, so a remembered zone throw would show.
+    WorldState const w = world({body(2, at(0, 0, 9000)), body(4, at(0, 0, 2000))}, {},
+                               {zoneFlag(at(0, 0, 0), at(3000, 0, 4000))});
+    for (FlagEvent const& e :
+         {zoneEvent(FlagEventKind::k_thrown, 2),
+          zoneEvent(FlagEventKind::k_grabbed, 4, FlagEventOrigin::k_air),
+          zoneEvent(FlagEventKind::k_returned, 4, FlagEventOrigin::k_ground),
+          zoneEvent(FlagEventKind::k_returned, 4, FlagEventOrigin::k_air),
+          zoneEvent(FlagEventKind::k_dropped, 4), zoneEvent(FlagEventKind::k_captured, 4)}) {
+        StepDistances const d = foldEventOrigins(o, w, w, flags({e}));
+        ASSERT_EQ(d.flag_mm.size(), 1u);
+        EXPECT_EQ(d.flag_mm[0], 0) << static_cast<int>(e.kind);
+    }
+
+    WorldState const caught = world({body(3, at(0, 5000, 0))});
+    StepDistances const d = foldEventOrigins(
+        o, caught, caught,
+        flags({flagEvent(FlagEventKind::k_grabbed, 3, k_merc_flag, FlagEventOrigin::k_air)}));
+    EXPECT_EQ(d.flag_mm.at(0), 5000);
+}
+
+TEST(FoldEventOriginsTest, AReturnBesideAZoneFlagOfTheSameTeamMeasuresTheFlagWithoutAZone) {
+    FlagState const merc = flag(k_merc_flag, at(0, 0, 0), at(3000, 0, 4000));
+    FlagState const zone = zoneFlag(at(0, 0, 0), at(0, 0, 700));
+    auto const measure = [](std::vector<FlagState> in_world) {
+        EventOrigins o;
+        WorldState const w = world({body(3, at(0, 0, 0))}, {}, std::move(in_world));
+        return foldEventOrigins(o, w, w,
+                                flags({flagEvent(FlagEventKind::k_returned, 3, k_merc_flag,
+                                                 FlagEventOrigin::k_ground)}))
+            .flag_mm.at(0);
+    };
+    EXPECT_EQ(measure({zone, merc}), 5000);
+    EXPECT_EQ(measure({merc, zone}), 5000);
+    EXPECT_EQ(measure({zone}), 0) << "no flag of that team without a zone";
+}
+
 // ---- alignment ----
 
 TEST(FoldEventOriginsTest, ResultSizesFollowTheEventLists) {

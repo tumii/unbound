@@ -5083,5 +5083,202 @@ TEST(StepMatchVerdictTest, AMapEndWithoutAWinnerCarriesNoSubjectAndNoMarker) {
     EXPECT_EQ(e->detail, 0);
 }
 
+// ============================================================================
+// stepMatch: zone flags
+// ============================================================================
+
+constexpr std::size_t k_capture_zone = 0;
+constexpr std::size_t k_flag_zone = 1;
+
+// flatFloor with a capture zone authored for team 2 and a flag zone nobody owns.
+GameMap ownedZonesMap() {
+    GameMap map = flatFloor();
+    map.zones.resize(2);
+    map.zones[k_capture_zone].kind = MapZoneKind::k_capture;
+    map.zones[k_capture_zone].owner_team = 2;
+    map.zones[k_flag_zone].kind = MapZoneKind::k_flag;
+    return map;
+}
+
+FlagState zoneFlagOf(std::size_t zone, std::uint8_t owner) {
+    FlagState f;
+    f.spawn.team_id = 0;
+    f.spawn.zone_index = static_cast<std::int32_t>(zone);
+    f.live.owner_team = owner;
+    return f;
+}
+
+FlagEvent captureBy(std::uint64_t agent, std::uint8_t agent_team, std::uint8_t flag_team,
+                    std::int32_t zone_index = k_flag_no_zone) {
+    return FlagEvent{.kind = FlagEventKind::k_captured,
+                     .agent = agent,
+                     .flag_team = flag_team,
+                     .agent_team = agent_team,
+                     .zone_index = zone_index};
+}
+
+// Steps `m` one tick after `*world` per owner and expects the flag's zone to follow it.
+void expectZoneFollowsItsFlag(MatchState m, GameMap const& map, WorldState* world) {
+    MatchPhase const phase = m.phase;
+    for (std::uint8_t const owner : {std::uint8_t{1}, std::uint8_t{2}, std::uint8_t{0}}) {
+        SCOPED_TRACE(int{owner});
+        world->tick = oneTickAfter(world->tick);
+        world->flags = {zoneFlagOf(k_flag_zone, owner)};
+        m = step(m, {}, map, *world).next;
+        ASSERT_EQ(m.phase, phase) << "setup";
+        ASSERT_EQ(m.zone_owners.size(), map.zones.size());
+        EXPECT_EQ(m.zone_owners[k_flag_zone], owner);
+        EXPECT_EQ(m.zone_owners[k_capture_zone], 2) << "no flag names this zone";
+    }
+}
+
+TEST(StepMatchZoneOwnersTest, AZoneFollowsItsFlagsOwnerInWarmupLiveAndIntermission) {
+    GameMap const map = ownedZonesMap();
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    {
+        SCOPED_TRACE("warmup");
+        ModeRules rules = captureRules();
+        rules.warmup_s = 10;
+        MatchState const warmup = withRules(rules, map, world);
+        ASSERT_EQ(warmup.phase, MatchPhase::k_warmup);
+        expectZoneFollowsItsFlag(warmup, map, &world);
+    }
+    {
+        SCOPED_TRACE("live");
+        world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+        expectZoneFollowsItsFlag(liveContinuous(captureRules(), map, world), map, &world);
+    }
+    {
+        SCOPED_TRACE("intermission");
+        world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+        MatchState const live = liveContinuous(timedCaptureRules(0), map, world);
+        world.tick = atSeconds(1);
+        MatchState const over = step(live, {}, map, world).next;
+        ASSERT_EQ(over.phase, MatchPhase::k_intermission);
+        expectZoneFollowsItsFlag(over, map, &world);
+    }
+}
+
+TEST(StepMatchZoneOwnersTest, AFlagNamingNoZoneOfTheMapChangesNoOwner) {
+    GameMap const map = ownedZonesMap();
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    MatchState const prev = liveContinuous(captureRules(), map, world);
+    FlagState unlinked = zoneFlagOf(0, 1);
+    unlinked.spawn.zone_index = k_flag_no_zone;
+    world.flags = {zoneFlagOf(prev.zone_owners.size(), 1), unlinked};
+    world.tick = oneTickAfter(world.tick);
+    EXPECT_EQ(step(prev, {}, map, world).next.zone_owners, prev.zone_owners);
+}
+
+TEST(StepMatchZoneOwnersTest, RoamLeavesTheOwnersAlone) {
+    GameMap const map = ownedZonesMap();
+    WorldState world = worldAt(atSeconds(0), {body(1, 1)});
+    MatchState const prev = withRules(roamRules(), map, world);
+    world.flags = {zoneFlagOf(k_flag_zone, 1)};
+    EXPECT_EQ(step(prev, {}, map, world).next.zone_owners, prev.zone_owners);
+}
+
+TEST(StepMatchZoneOwnersTest, GoingLiveMakesTheZoneNeutralAlthoughItsFlagIsStillOwned) {
+    GameMap const map = ownedZonesMap();
+    ModeRules rules = captureRules();
+    rules.warmup_s = 1;
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    world.flags = {zoneFlagOf(k_flag_zone, 1)};
+    MatchState const warmup = step(withRules(rules, map, world), {}, map, world).next;
+    ASSERT_EQ(warmup.phase, MatchPhase::k_warmup);
+    ASSERT_EQ(warmup.zone_owners[k_flag_zone], 1);
+
+    world.tick = atSeconds(1);
+    MatchStep const live = step(warmup, {}, map, world);
+
+    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
+    ASSERT_TRUE(hasEdit(live.edits, ResetFlags{}));
+    EXPECT_EQ(live.next.zone_owners[k_flag_zone], 0);
+    EXPECT_EQ(live.next.zone_owners[k_capture_zone], 2);
+}
+
+TEST(StepMatchZoneOwnersTest, SetModeRulesGivesTheAuthoredOwnerUntilTheNextStepReadsTheFlag) {
+    GameMap const map = ownedZonesMap();
+    ModeRules rules = captureRules();
+    rules.warmup_s = 10;
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    world.flags = {zoneFlagOf(k_flag_zone, 1)};
+    MatchState const owned = step(withRules(rules, map, world), {}, map, world).next;
+    ASSERT_EQ(owned.zone_owners[k_flag_zone], 1);
+
+    MatchState const again = act(owned, SetModeRules{rules}, map, world).next;
+    EXPECT_EQ(again.zone_owners[k_flag_zone], 0);
+    world.tick = oneTickAfter(world.tick);
+    EXPECT_EQ(step(again, {}, map, world).next.zone_owners[k_flag_zone], 1);
+}
+
+TEST(StepMatchZoneFlagTest, AZoneCaptureBanksNothingAndATeamFlagsCaptureInTheSameStepBanksOne) {
+    GameMap const map = ownedZonesMap();
+    WorldState const world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    FlagEvent const zone = captureBy(1, 1, 0, static_cast<std::int32_t>(k_flag_zone));
+    FlagEvent const team = captureBy(1, 1, 2);
+    ModeRules warmup_rules = captureRules();
+    warmup_rules.warmup_s = 10;
+    for (MatchState const& prev :
+         {liveContinuous(captureRules(), map, world), withRules(warmup_rules, map, world)}) {
+        SCOPED_TRACE(static_cast<int>(prev.phase));
+        EXPECT_EQ(step(prev, flagEvents({zone}), map, world).next.team_scores, prev.team_scores);
+        auto one_more = prev.team_scores;
+        one_more[1] += 1;
+        EXPECT_EQ(step(prev, flagEvents({zone, team}), map, world).next.team_scores, one_more);
+        EXPECT_EQ(step(prev, flagEvents({team, zone}), map, world).next.team_scores, one_more);
+    }
+}
+
+TEST(StepMatchZoneFlagTest, TheTimeLimitDecidesWithACarriedZoneFlagAsWithNoFlagCarried) {
+    GameMap const map = flatFloor();
+    for (std::int64_t const team2_score : {0, 1, 2}) {
+        for (std::uint64_t const holder : {std::uint64_t{1}, std::uint64_t{2}}) {
+            SCOPED_TRACE(::testing::Message() << "score " << team2_score << " holder " << holder);
+            WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+            MatchState m = liveContinuous(timedCaptureRules(1), map, world);
+            m.team_scores[1] = 1;
+            m.team_scores[2] = team2_score;
+            world.tick = atSeconds(1);
+            MatchStep const without = step(m, {}, map, world);
+            FlagState carried = zoneFlagOf(0, 0);
+            carried.live.phase = FlagPhase::k_carried;
+            carried.live.holder = holder;
+            world.flags = {carried};
+            MatchStep const with = step(m, {}, map, world);
+
+            EXPECT_TRUE(sameStep(with, without));
+            EXPECT_EQ(with.next.overtime,
+                      team2_score == 1 ? OvertimeKind::k_sudden_death : OvertimeKind::k_none);
+            EXPECT_EQ(with.next.phase,
+                      team2_score == 1 ? MatchPhase::k_live : MatchPhase::k_intermission);
+        }
+    }
+}
+
+TEST(StepMatchZoneFlagTest, FlagHeldWaitsForTheTeamFlagAndNotForAZoneFlag) {
+    GameMap const map = flatFloor();
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2), body(4, 2)});
+    MatchState m =
+        recordTeams(liveContinuous(timedCaptureRules(1), map, world), {{4, 2}}, map, world);
+    m.team_scores[1] = 1;
+    FlagState zone = zoneFlagOf(0, 0);
+    zone.live.phase = FlagPhase::k_carried;
+    zone.live.holder = 4;
+    FlagState team;
+    team.spawn.team_id = 1;
+    team.live.phase = FlagPhase::k_carried;
+    team.live.holder = 2;
+    world.flags = {zone, team};
+    world.tick = atSeconds(1);
+    MatchStep const held = step(m, {}, map, world);
+    EXPECT_EQ(held.next.phase, MatchPhase::k_live);
+    EXPECT_EQ(held.next.overtime, OvertimeKind::k_flag_held);
+
+    world.flags[1].live.phase = FlagPhase::k_dropped;
+    world.tick = oneTickAfter(world.tick);
+    EXPECT_EQ(step(held.next, {}, map, world).next.phase, MatchPhase::k_intermission);
+}
+
 }  // namespace
 }  // namespace unbound

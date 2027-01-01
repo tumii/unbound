@@ -7,6 +7,7 @@
 #include <limits>
 #include <set>
 
+#include "unbound/game/flag.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
@@ -68,8 +69,9 @@ std::int32_t flagDistance(std::optional<Vec3Point<ExactLength>>& throw_origin,
         if (catcher.has_value()) distance = distanceMm(*throw_origin, *catcher);
     } else if (event.kind == FlagEventKind::k_returned &&
                event.origin != FlagEventOrigin::k_timer) {
-        auto const flag = std::ranges::find(before.flags, event.flag_team,
-                                            [](FlagState const& f) { return f.spawn.team_id; });
+        auto const flag = std::ranges::find_if(before.flags, [&event](FlagState const& f) {
+            return f.spawn.team_id == event.flag_team && f.spawn.zone_index == k_flag_no_zone;
+        });
         if (flag != before.flags.end()) {
             distance = distanceMm(flag->live.position, flag->spawn.stand);
         }
@@ -96,7 +98,7 @@ StepDistances foldEventOrigins(EventOrigins& origins, WorldState const& before,
     }
     result.flag_mm.reserve(events.flags.size());
     for (FlagEvent const& event : events.flags) {
-        if (event.flag_team > k_max_teams) {
+        if (event.zone_index != k_flag_no_zone || event.flag_team > k_max_teams) {
             result.flag_mm.push_back(0);
             continue;
         }

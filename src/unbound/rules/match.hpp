@@ -208,13 +208,14 @@ struct MatchStep {
 ///      ctx.world.flags in vector order that is k_carried, flag_hold_ticks[holder] grows by 1;
 ///      when it reaches one second's ticks (1e9 / k_physics_tick_ns) it returns to 0 and
 ///      flag_hold_score is added to agent_kills[holder] and to team_scores[0]. A carrier's count
-///      is kept while it carries nothing. k_captures banks every k_captured into the event's
-///      agent_team. All of these bank in every phase (warmup and intermission included); the
-///      warmup -> live transition resets team_scores to startingScores and empties agent_kills
-///      and flag_hold_ticks, as every other reset of agent_kills does. k_lives: in live only
-///      (prev.phase), each DeathEvent whose victim's team v (teamOf) is in [1, team_count] lowers
-///      team_scores[v] by the death's cost, never below 0: the cost is m(killer) when
-///      killer != victim and teamOf(killer) != v, else 1. No other scoring kind banks anything.
+///      is kept while it carries nothing. k_captures banks every k_captured of a flag that
+///      captures no zone (zone_index == k_flag_no_zone) into the event's agent_team; a zone capture
+///      banks nothing in any mode. All of these bank in every phase (warmup and intermission
+///      included); the warmup -> live transition resets team_scores to startingScores and empties
+///      agent_kills and flag_hold_ticks, as every other reset of agent_kills does. k_lives: in live
+///      only (prev.phase), each DeathEvent whose victim's team v (teamOf) is in [1, team_count]
+///      lowers team_scores[v] by the death's cost, never below 0: the cost is m(killer) when killer
+///      != victim and teamOf(killer) != v, else 1. No other scoring kind banks anything.
 ///   6. Ladder (ladderRounds) and live (prev.phase): every victim on the ladder not yet
 ///      eliminated is eliminated, with a k_elimination event (subject victim, other killer).
 ///      Shootout (k_shootout) and live (prev.phase) instead: every DeathEvent victim that is a
@@ -315,15 +316,16 @@ struct MatchStep {
 ///        overtimeVerdict (sudden_death_spent false); sudden death ends the match on the first
 ///        untied score, and with overtime_min > 0 after overtime_min minutes marks the sudden death
 ///        spent and asks overtimeVerdict again; flag held re-asks overtimeVerdict (with the spent
-///        flag) once no deciding flag is carried. A k_none verdict ends the match; any other enters
-///        it (sudden death stamps overtime_start_tick = now) with a k_overtime event (detail = the
-///        kind). Ending the match: intermission, round index + 1, overtime none.
-///        Ending a continuous match (score limit, time limit with a k_none verdict, a sudden death
-///        that is decided or spent into k_none) also announces k_match_end: winner_team
-///        = the one team in [1, team_count] with the highest team score (team 0 for a teamless
-///        mode's FFA bucket when team_count == 0), 0 when the highest score is shared, round index
-///        = the index after the increment; for team_count == 0 and k_kills, at the score limit
-///        and at the time limit alike, subject = bankedLeader(next)'s value and detail
+///        flag) once no deciding flag is carried. A carried zone flag (isZoneFlag) is never
+///        deciding: it is not passed to overtimeVerdict or decidingFlagHeld. A k_none verdict ends
+///        the match; any other enters it (sudden death stamps overtime_start_tick = now) with a
+///        k_overtime event (detail = the kind). Ending the match: intermission, round index + 1,
+///        overtime none. Ending a continuous match (score limit, time limit with a k_none verdict,
+///        a sudden death that is decided or spent into k_none) also announces k_match_end:
+///        winner_team = the one team in [1, team_count] with the highest team score (team 0 for a
+///        teamless mode's FFA bucket when team_count == 0), 0 when the highest score is shared,
+///        round index = the index after the increment; for team_count == 0 and k_kills, at the
+///        score limit and at the time limit alike, subject = bankedLeader(next)'s value and detail
 ///        k_verdict_detail_winner when it has one, else subject 0 and detail 0 (a tied top
 ///        tally at the limit therefore ends the match without a winner); every other continuous
 ///        end: subject 0, detail 0. detail tells the ego's win (subject 0, detail
@@ -366,6 +368,10 @@ struct MatchStep {
 ///      Every phase change stamps phase_start_tick = now.
 ///   Slice-wars reset at front f: RemoveBody for each duelist in ladder order, ResetFlags,
 ///   ClearDeployables, owners = sliceWarsZoneOwners(zones, f), RefillPouches, in that order.
+///   8. Zone owners, last, in every mode but k_roam (step 4 returned): for each flag of
+///      ctx.world.flags with z = spawn.zone_index in [0, zone_owners.size()): zone_owners[z] = 0
+///      when this step's edits hold a ResetFlags (the flags go home unowned after the step), else
+///      the flag's live.owner_team. Entries without such a flag keep their value.
 ///   Deterministic: equal inputs give MatchSteps with equal fields.
 [[nodiscard]] MatchStep stepMatch(MatchState const& prev, WorldStepEvents const& events,
                                   MatchContext const& ctx);
@@ -387,7 +393,8 @@ inline constexpr std::int32_t k_ready_countdown_s = 3;
 ///     matches_played 0, match_wins cleared, map_over and map_deciding false, map_winner nullopt);
 ///     zone owners = the map's authored owners (`zones[i].owner_team`), or sliceWarsZoneOwners at
 ///     sliceWarsInitialFront when k_slice_wars and sliceWarsLayoutError is nullopt (then
-///     slice_wars_active, else false); one SetMatchSessionRules edit (friendly_fire, flag_return_s
+///     slice_wars_active, else false); a flag that stays in the world gives its zone its owner back
+///     on the next stepMatch; one SetMatchSessionRules edit (friendly_fire, flag_return_s
 ///     in ns). Teams, ladder and parity are kept.
 ///   - AssignTeam: refused (accepted false, next == prev, no edits) when team_id > team_count,
 ///     or team_id == 0 while team_count > 0. Else the team is recorded and a k_team_joined
