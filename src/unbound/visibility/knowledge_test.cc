@@ -278,6 +278,109 @@ TEST(DetectionSpheresTest, AnAgentSphereSitsAtTheCapsuleCentreForEverySuit) {
     }
 }
 
+// --- zone flags: the stand senses for the zone's owner ---
+
+constexpr FlagPhase k_all_phases[] = {FlagPhase::k_home, FlagPhase::k_carried, FlagPhase::k_flying,
+                                      FlagPhase::k_dropped};
+
+// A zone flag owned by `owner`, its stand at (x, y); away from the stand unless k_home.
+FlagState zoneFlagOf(std::uint8_t owner, double x_mm, double y_mm,
+                     FlagPhase phase = FlagPhase::k_home) {
+    FlagState flag = flagOf(0, x_mm, y_mm);
+    flag.spawn.zone_index = 0;
+    flag.live.owner_team = owner;
+    flag.live.phase = phase;
+    if (phase != FlagPhase::k_home) flag.live.position.x += 900'000 * mm;
+    return flag;
+}
+
+bool isZoneSphere(PlacedSphere const& s) {
+    return s.sphere.sparse_range == k_zone_stand_detection.sparse_range &&
+           s.sphere.full_range == k_zone_stand_detection.full_range;
+}
+
+TEST(DetectionSpheresTest, AZoneFlagGivesOnlyItsOwnersSideOneZoneSphereAtTheStandInEveryPhase) {
+    for (FlagPhase const phase : k_all_phases) {
+        for (std::uint8_t owner = 0; owner <= 2; ++owner) {
+            WorldState world;
+            world.flags = {zoneFlagOf(owner, 4'000, -7'000, phase)};
+            for (KnowledgeSide const side :
+                 {KnowledgeSide{1, 0}, KnowledgeSide{2, 0}, KnowledgeSide{0, 3}}) {
+                SCOPED_TRACE(::testing::Message()
+                             << "phase " << static_cast<int>(phase) << " owner " << int{owner}
+                             << " side " << int{side.team_id});
+                std::vector<PlacedSphere> const spheres = detectionSpheres(world, side);
+                if (owner == 0 || side.team_id != owner) {
+                    EXPECT_TRUE(spheres.empty());
+                    continue;
+                }
+                ASSERT_EQ(spheres.size(), 1u);
+                EXPECT_TRUE(isZoneSphere(spheres[0]));
+                expectAt(spheres[0], {4'000.0, -7'000.0, 0.0});
+            }
+        }
+    }
+}
+
+TEST(DetectionSpheresTest, ZoneAndTeamStandsKeepTheFlagOrderAndTheirOwnSpheres) {
+    WorldState world;
+    world.flags = {zoneFlagOf(1, 1'000, 0), flagOf(1, 2'000, 0), zoneFlagOf(2, 3'000, 0),
+                   flagOf(0, 4'000, 0), zoneFlagOf(1, 5'000, 0)};
+    world.agents = {agentAt(3, 1, 0, 50'000)};
+    std::vector<PlacedSphere> const spheres = detectionSpheres(world, k_side);
+    ASSERT_EQ(spheres.size(), 4u);
+    EXPECT_TRUE(isZoneSphere(spheres[0]));
+    expectAt(spheres[0], {1'000.0, 0.0, 0.0});
+    EXPECT_TRUE(isStandSphere(spheres[1]));
+    expectAt(spheres[1], {2'000.0, 0.0, 0.0});
+    EXPECT_TRUE(isZoneSphere(spheres[2]));
+    expectAt(spheres[2], {5'000.0, 0.0, 0.0});
+    EXPECT_TRUE(isAgentSphere(spheres[3]));
+}
+
+TEST(DetectionSpheresTest, AnUnlinkedTeamZeroFlagGivesNoSphereToAnySide) {
+    WorldState world;
+    world.flags = {flagOf(0, 0, 0)};
+    for (KnowledgeSide const side :
+         {KnowledgeSide{1, 0}, KnowledgeSide{2, 0}, KnowledgeSide{0, 3}}) {
+        EXPECT_TRUE(detectionSpheres(world, side).empty()) << int{side.team_id};
+    }
+}
+
+// The quarters `side` has on an enemy whose capsule centre is `distance_mm` from the stand, level
+// with it, of a zone flag owned by team 1.
+int zoneQuartersAt(double distance_mm, KnowledgeSide side, FlagPhase phase = FlagPhase::k_home) {
+    WorldState world;
+    world.agents = {agentAt(5, side.team_id == 2 ? 1 : 2, distance_mm, 0)};
+    FlagState flag = zoneFlagOf(1, 0, 0, phase);
+    flag.spawn.stand.z = std::llround(capsuleCentreOf(world.agents[0]).z) * mm;
+    world.flags = {flag};
+    return sphereQuarters(world, side, world.agents[0]);
+}
+
+TEST(SphereQuartersTest, AnOwnedZoneStandSensesWithinItsOwnRangesInEveryPhase) {
+    double const full = mmOf(k_zone_stand_detection.full_range);
+    double const sparse = mmOf(k_zone_stand_detection.sparse_range);
+    for (FlagPhase const phase : k_all_phases) {
+        SCOPED_TRACE(static_cast<int>(phase));
+        EXPECT_EQ(zoneQuartersAt(full - 1.0, k_side, phase), k_info_quarters);
+        EXPECT_GE(zoneQuartersAt(sparse - 1.0, k_side, phase), 1);
+        EXPECT_EQ(zoneQuartersAt(sparse + 1.0, k_side, phase), 0);
+    }
+}
+
+TEST(SphereQuartersTest, AZoneStandSensesForNobodyButItsOwner) {
+    double const near = mmOf(k_zone_stand_detection.full_range) / 2.0;
+    ASSERT_EQ(zoneQuartersAt(near, k_side), k_info_quarters);
+    EXPECT_EQ(zoneQuartersAt(near, KnowledgeSide{2, 0}), 0);
+    EXPECT_EQ(zoneQuartersAt(near, KnowledgeSide{0, 3}), 0);
+
+    WorldState unowned;
+    unowned.flags = {zoneFlagOf(0, 0, 0)};
+    unowned.agents = {agentAt(5, 2, near, 0)};
+    EXPECT_EQ(sphereQuarters(unowned, k_side, unowned.agents[0]), 0);
+}
+
 // --- segmentMeetsDetection ---
 
 double const k_r = k_agent_detection.sparse_range.numerical_value_in(mm);
