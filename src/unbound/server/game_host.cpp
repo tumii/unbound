@@ -1459,7 +1459,8 @@ bool GameHost::matchStateChangedSinceBroadcast() const {
            (match.countdown_left > 0) != m_last_broadcast_countdown ||
            match.overtime != m_last_broadcast_overtime ||
            m_server.shootoutShownLines() != m_last_broadcast_lines ||
-           match.team_scores != m_last_broadcast_scores;
+           match.team_scores != m_last_broadcast_scores ||
+           m_server.zoneOwners() != m_last_broadcast_zone_owners;
 }
 
 void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only) {
@@ -3025,8 +3026,8 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             sendToLiveJoiners({sim_rules});
         }
         // So must a phase flip, a ready countdown starting or stopping, an overtime change,
-        // a shootout line change and a team score change on k_match_state: the clock and score
-        // row read them.
+        // a shootout line change, a team score change and a zone changing owner on k_match_state:
+        // the clock, the score row and the spawn pick read them.
         if (matchStateChangedSinceBroadcast()) {
             feedRecord(encodeMatchState(matchState()));
             sendMatchStates();
@@ -3037,6 +3038,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     m_last_broadcast_overtime = m_server.match().overtime;
     m_last_broadcast_lines = m_server.shootoutShownLines();
     m_last_broadcast_scores = m_server.match().team_scores;
+    m_last_broadcast_zone_owners = m_server.zoneOwners();
     if (m_delay_ring) {
         m_delay_ring->tick(m_server.state(), m_server.presentation(), m_map_generation);
         // After everything plain this tick sends: a joiner that turns live here gets nothing plain

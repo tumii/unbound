@@ -408,26 +408,26 @@ struct VersionRefusals {
 ///     out with its Hello's answer, at a map change, on the tick() that turns it delayed, on every
 ///     tick() whose count since construction is a multiple of k_roster_rebroadcast_ticks, and on a
 ///     tick() after which its bytes differ from the last one sent to that joiner; never because the
-///     live one went out (a phase flip, a score, a countdown, an overtime, a shootout line or
-///     stageLiveMatch moves nothing). Every Welcome to it (to a Hello or a spawn request) holds the
-///     live tick and rules and nothing else of the world; a map change sends it the session info
-///     and the match state, no Welcome. It gets k_chat_line only for private server lines and for
-///     lines typed by an agent on k_spectator_team that chatVisibleTo it; without an agent id it
-///     gets no such typed line, live or in a batch. Roster, session info, k_team_assigned, k_pong,
-///     k_respawn_refused and the verdicts on its own actions stay live; the set number of the
-///     roster batches also grows with every Hello the host answers. The answers to its own team
-///     pick and spawn request come from the live match: a refusal says that the team has no lives
-///     left or the suit is full, the latter without the count (spawnRefusalLine without show_cap).
-///     A team pick ends the delay while the joiner has not used up its time without a body
-///     (joinerDelayed); a body always does. In a teamless mode a spawn request without a team pick
-///     gives an id-less joiner its id and body and, by the next tick(), the live match. In place of
-///     the rest it gets, reliably and in order, the k_delay_batch datagrams of the DelayRing that
-///     are due at the delay, starting with a key batch (DelayRing::startFor), at most
-///     k_delay_batches_per_tick per tick and only while its outbox has more than
-///     k_delay_outbox_reserve free slots; one that fell behind the ring continues at its oldest
-///     key. A batch longer than k_max_message_bytes is left out with every batch up to the next
-///     key, and the first one of a map prints one line to stdout. Lines typed by agents on
-///     k_spectator_team are not in the batches.
+///     live one went out (a phase flip, a score, a countdown, an overtime, a shootout line, a
+///     zone's owner or stageLiveMatch moves nothing). Every Welcome to it (to a Hello or a spawn
+///     request) holds the live tick and rules and nothing else of the world; a map change sends it
+///     the session info and the match state, no Welcome. It gets k_chat_line only for private
+///     server lines and for lines typed by an agent on k_spectator_team that chatVisibleTo it;
+///     without an agent id it gets no such typed line, live or in a batch. Roster, session info,
+///     k_team_assigned, k_pong, k_respawn_refused and the verdicts on its own actions stay live;
+///     the set number of the roster batches also grows with every Hello the host answers. The
+///     answers to its own team pick and spawn request come from the live match: a refusal says that
+///     the team has no lives left or the suit is full, the latter without the count
+///     (spawnRefusalLine without show_cap). A team pick ends the delay while the joiner has not
+///     used up its time without a body (joinerDelayed); a body always does. In a teamless mode a
+///     spawn request without a team pick gives an id-less joiner its id and body and, by the next
+///     tick(), the live match. In place of the rest it gets, reliably and in order, the
+///     k_delay_batch datagrams of the DelayRing that are due at the delay, starting with a key
+///     batch (DelayRing::startFor), at most k_delay_batches_per_tick per tick and only while its
+///     outbox has more than k_delay_outbox_reserve free slots; one that fell behind the ring
+///     continues at its oldest key. A batch longer than k_max_message_bytes is left out with every
+///     batch up to the next key, and the first one of a map prints one line to stdout. Lines typed
+///     by agents on k_spectator_team are not in the batches.
 ///   - Delay switch: k_delay_state goes out reliably after every answered Hello while
 ///     spectatorDelay() > 0, and in the tick() after joinerDelayed changed for a joiner. Its
 ///     starts_in_s is the whole seconds, rounded up, until the first batch is due. With
@@ -1308,12 +1308,14 @@ class GameHost {
     ///   refusal. An agent the death respawn already re-bodied has a body and is not named. Bots
     ///   are never answered. Never fed to the record feed.
     /// \detail Match state on change: on a tick whose match phase, ready countdown (running or
-    ///   not, MatchState::countdown_left > 0), GameServer::overtime() or
-    ///   GameServer::shootoutShownLines() or MatchState::team_scores differs from what the last
-    ///   k_match_state broadcast carried, a k_match_state goes out at once (to every joiner that is
-    ///   not delayed and the record feed), without waiting for the cadence; a phase flip sends
-    ///   k_sim_rules at once too. Outside shootout the lines are always empty, so they never send
-    ///   anything extra.
+    ///   not, MatchState::countdown_left > 0), GameServer::overtime(),
+    ///   GameServer::shootoutShownLines(), MatchState::team_scores or GameServer::zoneOwners()
+    ///   differs from what the last k_match_state broadcast carried, a k_match_state goes out at
+    ///   once (to every joiner that is not delayed and the record feed), without waiting for the
+    ///   cadence; a phase flip sends k_sim_rules at once too. Outside shootout the lines are always
+    ///   empty, so they never send anything extra. The owners are compared with those at the end
+    ///   of the previous tick(), before the first one with an empty list: the first tick() on a map
+    ///   with zones sends one.
     void tick(WorldStepTiming* timing_out = nullptr,
               std::vector<AgentDebugSample>* debug_out = nullptr);
 
@@ -2137,7 +2139,8 @@ class GameHost {
     // k_action_verdicts message); a verdict naming no connected joiner is dropped.
     void routeActionVerdicts();
     // True when the match phase, whether a ready countdown runs, the overtime, the shootout
-    // lines or the team scores differ from what the last k_match_state broadcast carried.
+    // lines, the team scores or the zone owners differ from what the last k_match_state broadcast
+    // carried.
     [[nodiscard]] bool matchStateChangedSinceBroadcast() const;
     // Chat lines the local ego may see, awaiting takeLocalChat.
     std::vector<ChatLine> m_local_chat;
@@ -2160,6 +2163,10 @@ class GameHost {
     // k_match_state when a kill, a lost life or a capture changes MatchState::team_scores, so a
     // joiner's score row trails the host's by the link delay only.
     std::array<std::int64_t, k_max_teams + 1> m_last_broadcast_scores{};
+    // The zone owners the last k_match_state broadcast carried -- lets tick() send an immediate
+    // k_match_state when GameServer::zoneOwners() changes, so a joiner's spawn pick knows at once
+    // which zones serve its team.
+    std::vector<std::uint8_t> m_last_broadcast_zone_owners;
     // This tick's full match-event set: the underlying server's own, plus this host's own
     // k_player_joined/k_player_left -- see matchEvents(). Rebuilt every tick().
     std::vector<MatchEventData> m_match_events;
