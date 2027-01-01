@@ -1412,6 +1412,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     // The wire/browser file form "maps/<stem>.map.ubd", built from the bare catalogue stem this
     // function takes; ServeSettings::map_name has the same shape because callers wrap the config's
     // map_path (by default a bare stem) in mapFilePath.
+    // ISSUE 27-01-01-05 a map served from outside maps/ gets another name at every rebuild
     m_server_info_base.map_name = mapFilePath(map_name);
     for (Joiner& joiner : m_joiners) {
         if (joiner.agent_id) m_server.setAuthored(*joiner.agent_id);

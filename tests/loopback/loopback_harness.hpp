@@ -41,6 +41,7 @@ struct HostSpec {
     /// The served map's name as clients learn it (SessionInfo::map_name). The host's own view
     ///   shows it until a world rebuild (a /mode or /map command), after which the host
     ///   republishes the path form (mapPathForStem, e.g. `maps/test.map.ubd`).
+    /// \todo ISSUE 27-01-01-06 The default makes a client leave after a /mode
     std::string map_name = "test";
     ModeKind mode = ModeKind::k_tdm;
     /// Rule settings applied over rulesFor(mode) with withRuleOverlay (key -> value, each within

@@ -368,6 +368,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) -> bool {
         SessionInfoData const info = decodeSessionInfo(datagram);
         announced_constraint = info.constraint;
+        // ISSUE 27-01-01-04 a delayed spectator without the new map sees the wrong terrain, no
+        // message
         if (delay.delayed) {
             if (client) client->setConstraintOverride(info.constraint);
             if (!info.map_name.empty()) last_announced_map_name = info.map_name;
