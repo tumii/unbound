@@ -216,6 +216,81 @@ TEST(MapDataTest, RoundTripPreservesStructureStyleMapDefaultAndPerStructure) {
     EXPECT_TRUE(loaded.structures[1].style == StructureStyle{});
 }
 
+TEST(StructureStyleTest, DefaultHasNoOutlineSpawnZone) {
+    EXPECT_EQ(StructureStyle{}.outline_spawn_zone, k_no_outline_spawn_zone);
+}
+
+// makeMap with `zone_count` circle spawn zones and one box per entry of `outline_zones`, marked
+// with that index.
+GameMap outlineZoneMap(std::size_t zone_count, std::vector<std::int32_t> const& outline_zones) {
+    GameMap map = makeMap();
+    for (std::size_t i = 0; i < zone_count; ++i) {
+        SpawnZone zone;
+        zone.footprint.shape = RegionShape::k_circle;
+        zone.footprint.radius_mm = 300.0;
+        map.spawn_zones.push_back(zone);
+    }
+    for (std::int32_t const index : outline_zones) {
+        StructurePrimitive box;
+        box.kind = StructureKind::k_box;
+        box.half_x_mm = 1000.0;
+        box.style.outline_color = LayerRgba{1.0f, 0.0f, 0.0f, 1.0f};
+        box.style.outline_spawn_zone = index;
+        map.structures.push_back(box);
+    }
+    return map;
+}
+
+TEST(MapDataTest, RoundTripPreservesEachStructuresOutlineSpawnZone) {
+    GameMap const map = outlineZoneMap(3, {0, k_no_outline_spawn_zone, 2});
+    std::string const path = tempPath("outline_zone.map.ubd");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+    ASSERT_EQ(loaded.structures.size(), map.structures.size());
+    for (std::size_t i = 0; i < map.structures.size(); ++i) {
+        EXPECT_EQ(loaded.structures[i].style, map.structures[i].style) << i;
+    }
+}
+
+TEST(MapDataTest, TheMapDefaultAndARegionsStyleLoadWithoutAnOutlineSpawnZone) {
+    GameMap map = outlineZoneMap(1, {});
+    map.structure_style.outline_spawn_zone = 0;
+    Region region;
+    region.shape = RegionShape::k_circle;
+    region.radius_mm = 500.0;
+    region.style = map.structure_style;
+    map.regions.push_back(region);
+    std::string const path = tempPath("outline_zone_defaults.map.ubd");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+    EXPECT_EQ(loaded.structure_style.outline_spawn_zone, k_no_outline_spawn_zone);
+    ASSERT_EQ(loaded.regions.size(), 1u);
+    ASSERT_TRUE(loaded.regions[0].style.has_value());
+    EXPECT_EQ(loaded.regions[0].style->outline_spawn_zone, k_no_outline_spawn_zone);
+}
+
+TEST(MapDataTest, LoadRejectsAnOutlineSpawnZoneOutsideTheSpawnZones) {
+    struct Case {
+        std::size_t zone_count;
+        std::int32_t index;
+    };
+    for (Case const c : {Case{2, -2}, Case{2, 2}, Case{2, 3}, Case{0, 0},
+                         Case{2, std::numeric_limits<std::int32_t>::min()},
+                         Case{2, std::numeric_limits<std::int32_t>::max()}}) {
+        // The bad index stands behind good ones.
+        std::string const path = tempPath("outline_zone_bad.map.ubd");
+        saveMap(outlineZoneMap(c.zone_count, {k_no_outline_spawn_zone, c.index}), path);
+        std::string message;
+        try {
+            (void)loadMap(path);
+        } catch (std::runtime_error const& e) {
+            message = e.what();
+        }
+        EXPECT_NE(message.find("bad outline spawn zone"), std::string::npos)
+            << c.index << " of " << c.zone_count << ": " << message;
+    }
+}
+
 // GameMap::zones (MapZone) and a linked SpawnZone::zone_index round-trip
 // through the binary format, and a corrupt zone kind byte is rejected on read.
 
@@ -1325,6 +1400,17 @@ TEST(MapFormatVersion, AnOtherVersionIsRefusedWithBothVersionsAndTheRebakeHint) 
             EXPECT_NE(message.find(k_map_rebake_hint), std::string::npos) << message;
         }
     }
+}
+
+// The layout version is bumped by 0x10000.
+TEST(MapFormatVersion, TheLayoutVersionBeforeThisOneIsRefusedWithTheRebakeHint) {
+    std::string bytes = mapBytes(makeMap(), "version_previous.map.ubd");
+    std::uint32_t const previous = k_map_format_version - 0x10000;
+    std::memcpy(bytes.data() + 8, &previous, sizeof(previous));
+    std::string const message = loadError(writeBytes(bytes, "version_previous_patched.map.ubd"));
+    EXPECT_NE(message.find("map format version " + std::to_string(previous)), std::string::npos)
+        << message;
+    EXPECT_NE(message.find(k_map_rebake_hint), std::string::npos) << message;
 }
 
 TEST(MapFormatVersion, AFileFromBeforeTheVersionFieldIsRefusedAsAVersionMismatch) {

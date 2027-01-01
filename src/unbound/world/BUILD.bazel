@@ -1427,6 +1427,22 @@ cc_test(
     ],
 )
 
+# "outline_color": "team": the manifest value, the nearest spawn zone of every baked copy, and the
+# round trips.
+cc_test(
+    name = "map_team_outline_test",
+    srcs = ["map_team_outline_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":map_data",
+        "//unbound/structure:layer_style",
+        "//unbound/structure:structure_primitive",
+        "//unbound/structure:structure_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "map_layer_keys_test",
     srcs = ["map_layer_keys_test.cc"],

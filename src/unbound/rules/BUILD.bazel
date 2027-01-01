@@ -93,6 +93,7 @@ cc_test(
         "//src/unbound/world:map_catalog",
         "//src/unbound/world:map_data",
         "//unbound/game:game_mode",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

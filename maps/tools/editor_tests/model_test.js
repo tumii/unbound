@@ -289,6 +289,41 @@ test("validate finds a flag zone with no linked stand or with two", async functi
     [NEEDS_ONE_STAND], "two");
 });
 
+// Team outlines.
+
+function box(extra) {
+  var b = { kind: "box", center_mm: [0, 0, 500], half_mm: [1000, 1000, 500] };
+  Object.keys(extra || {}).forEach(function (k) { b[k] = extra[k]; });
+  return b;
+}
+
+/** The findings about team outlines for a manifest with the given structures and spawn zones. */
+async function teamOutlineFindings(structures, spawnZones) {
+  var m = manifest({ structures: structures, spawn_zones: spawnZones });
+  return M.validate(await M.fromBundle(bundleOf(m)))
+    .filter(function (f) { return f.indexOf("team outline") !== -1; });
+}
+
+test("open and save keep a team outline, a colour and no outline key", async function () {
+  var m = manifest({
+    structures: [box({ outline_color: M.TEAM_OUTLINE }), box({ outline_color: [1, 0, 0, 1] }), box()],
+  });
+  var out = M.toManifest(await M.fromBundle(bundleOf(m))).structures;
+  assertEqual(out[0].outline_color, "team");
+  assertEqual(out[1].outline_color, [1, 0, 0, 1]);
+  assert(!has(out[2], "outline_color"), "outline_color written");
+});
+
+test("validate finds each team outline in a model without spawn zones", async function () {
+  var team = box({ outline_color: "team" });
+  assertEqual(await teamOutlineFindings([box(), team, box({ outline_color: [1, 0, 0, 1] }), team], []),
+    ["structure 1: a team outline needs a spawn zone", "structure 3: a team outline needs a spawn zone"]);
+});
+
+test("validate accepts a team outline in a model with a spawn zone", async function () {
+  assertEqual(await teamOutlineFindings([box({ outline_color: "team" })], manifest().spawn_zones), []);
+});
+
 // (c) Frustum and sphere.
 
 test("frustum and sphere round-trip with their shape keys", function () {
