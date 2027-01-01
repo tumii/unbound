@@ -53,6 +53,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_level.hpp"
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/gender.hpp"
 #include "unbound/common/interp.hpp"
@@ -805,6 +806,39 @@ TEST_F(FrameAssemblyTest, TeamPanelActiveVeilsTheMapAndDimsTheOwnZones) {
     EXPECT_EQ(a.overlays.spawn_zone_team, 1);
     EXPECT_TRUE(a.overlays.spawn_zone_own_dimmed);
     EXPECT_FLOAT_EQ(a.overlays.spawn_zone_veil, ui::k_map_inactive_veil_alpha);
+}
+
+// A home zone and one spawn zone per map zone: a flag zone and a capture zone authored for team 1.
+TEST_F(FrameAssemblyTest, SpawnZonesShowTheLiveOwnersWhenTheyFitTheMapElseTheAuthoredOnes) {
+    spawnScreenWithAZone();
+    MapZone flag;
+    flag.kind = MapZoneKind::k_flag;
+    MapZone capture;
+    capture.owner_team = 1;
+    m_map.zones = {flag, capture};
+    for (std::int32_t const zone_index : {0, 1}) {
+        SpawnZone linked;
+        linked.footprint.radius_mm = 1000.0;
+        linked.zone_index = zone_index;
+        m_map.spawn_zones.push_back(linked);
+    }
+    using Teams = std::vector<std::uint8_t>;
+    auto const shown = [this](Teams const& owners) {
+        m_view->match.zone_owners = owners;
+        begin();
+        FrameAssembly const a = assemble();
+        EXPECT_TRUE(a.overlays.show_spawn_zones);
+        return a.overlays.spawn_zone_effective_teams;
+    };
+    EXPECT_EQ(shown({2, 2}), (Teams{1, 2, 2}));
+    Teams const authored{1, k_zone_neutral, 1};
+    EXPECT_EQ(shown({}), authored);
+    EXPECT_EQ(shown({2}), authored);
+    EXPECT_EQ(shown({2, 2, 2}), authored);
+
+    m_screen.app_mode = AppMode::k_playing;
+    begin();
+    EXPECT_TRUE(assemble().overlays.spawn_zone_effective_teams.empty());
 }
 
 TEST_F(FrameAssemblyTest, AHoveredTeamLightsItsZonesWhileTheTeamPanelIsActive) {

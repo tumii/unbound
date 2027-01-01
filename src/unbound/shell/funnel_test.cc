@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -2551,6 +2552,146 @@ TEST_F(FunnelTest, AnUnannouncedOrTutorialCtfViewOwesNoRoleStep) {
     m_session.tutorial_active = true;
     beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
     EXPECT_FALSE(m_funnel.join_funnel.roles);
+}
+
+// --- zone owners and the lost spot ---
+
+using Owners = std::vector<std::uint8_t>;
+
+// Inside the flag zone of flagZoneFloor.
+Vec3d const k_in_flag_zone{0.0, 300.0, 0.0};
+// Inside its zone authored for team 1.
+Vec3d const k_in_authored_zone{0.0, 5000.0, 0.0};
+
+// twoTeamFloor with two zones and a spawn zone linked to each: a flag zone in the middle and a
+// capture zone authored for team 1.
+GameMap flagZoneFloor() {
+    GameMap map = twoTeamFloor();
+    SpawnZone linked;
+    linked.footprint.radius_mm = 1000.0;
+    linked.zone_index = 0;
+    SpawnZone authored = linked;
+    authored.footprint.center_y_mm = 5000.0;
+    authored.zone_index = 1;
+    map.spawn_zones.push_back(linked);
+    map.spawn_zones.push_back(authored);
+    MapZone flag;
+    flag.kind = MapZoneKind::k_flag;
+    flag.footprint = linked.footprint;
+    MapZone capture;
+    capture.footprint = authored.footprint;
+    capture.owner_team = 1;
+    map.zones = {flag, capture};
+    return map;
+}
+
+TEST(ZoneOwnersForMapTest, GivesTheViewsOwnOwnersOnlyWhenThereIsOnePerZone) {
+    GameMap const map = flagZoneFloor();
+    SessionView view;
+    EXPECT_TRUE(zoneOwnersForMap(view, map).empty()) << "before the first match state";
+    for (Owners const& other : {Owners{2}, Owners{2, 1, 2}}) {
+        view.match.zone_owners = other;
+        EXPECT_TRUE(zoneOwnersForMap(view, map).empty()) << other.size();
+    }
+    view.match.zone_owners = {2, 1};
+    std::span<std::uint8_t const> const owners = zoneOwnersForMap(view, map);
+    EXPECT_EQ(Owners(owners.begin(), owners.end()), view.match.zone_owners);
+    EXPECT_EQ(owners.data(), view.match.zone_owners.data()) << "it points into the view";
+}
+
+TEST(ZoneOwnersForMapTest, AMapWithoutZonesHasNoOwners) {
+    GameMap const map = twoTeamFloor();
+    SessionView view;
+    EXPECT_TRUE(zoneOwnersForMap(view, map).empty());
+    view.match.zone_owners = {1};
+    EXPECT_TRUE(zoneOwnersForMap(view, map).empty()) << "left from another map";
+}
+
+class LostSpotTest : public FunnelTest {
+   protected:
+    LostSpotTest() {
+        m_map = flagZoneFloor();
+        walkToSpawnStep();
+    }
+
+    void setOwners(Owners const& owners) { freshView()->match.zone_owners = owners; }
+
+    bool picks(Owners const& owners, Vec3d const& point) {
+        setOwners(owners);
+        return acceptSpawnPick(m_funnel, m_in, m_context, point);
+    }
+
+    // Whether a spot at `point` outlives forgetLostSpot; reopen_with_spot goes with it, and
+    // nothing else changes.
+    bool keeps(Owners const& owners, Vec3d const& point) {
+        setOwners(owners);
+        m_funnel.remembered_spawn = Slice{point, Vec3d{1.0, 0.0, 0.0}};
+        m_funnel.published_spawn = m_funnel.remembered_spawn;
+        m_funnel.reopen_with_spot = true;
+        m_funnel.map_edit_mode = true;
+        ui::JoinFunnel const join = m_funnel.join_funnel;
+
+        forgetLostSpot(m_funnel, *m_in.view, m_map);
+
+        EXPECT_EQ(m_funnel.reopen_with_spot, m_funnel.remembered_spawn.has_value());
+        EXPECT_TRUE(m_funnel.map_edit_mode);
+        EXPECT_TRUE(m_funnel.published_spawn.has_value());
+        EXPECT_EQ(m_funnel.spawn_pick_refused, SpawnPickRefusal::k_none);
+        EXPECT_FALSE(m_funnel.map_view_reset_pending);
+        EXPECT_EQ(m_funnel.join_funnel.team, join.team);
+        EXPECT_EQ(m_funnel.join_funnel.loadout_confirmed, join.loadout_confirmed);
+        return m_funnel.remembered_spawn.has_value();
+    }
+};
+
+TEST_F(LostSpotTest, APickFollowsTheLiveOwners) {
+    EXPECT_TRUE(picks({1, 2}, k_in_flag_zone));
+    EXPECT_FALSE(picks({1, 2}, k_in_authored_zone));
+}
+
+TEST_F(LostSpotTest, OwnersOfAnotherLengthPickAsNoOwnersDo) {
+    for (Owners const& owners : {Owners{}, Owners{1}, Owners{1, 2, 1}}) {
+        SCOPED_TRACE(owners.size());
+        EXPECT_FALSE(picks(owners, k_in_flag_zone)) << "nobody's until its flag is brought home";
+        EXPECT_EQ(m_funnel.spawn_pick_refused, SpawnPickRefusal::k_outside_zone);
+        EXPECT_TRUE(picks(owners, k_in_authored_zone));
+        EXPECT_TRUE(picks(owners, k_in_one));
+    }
+}
+
+TEST_F(LostSpotTest, ASpotInAFlagZoneIsForgottenUnlessTheTeamOwnsTheZone) {
+    EXPECT_TRUE(keeps({1, 1}, k_in_flag_zone));
+    EXPECT_FALSE(keeps({0, 1}, k_in_flag_zone));
+    EXPECT_FALSE(keeps({2, 1}, k_in_flag_zone));
+}
+
+TEST_F(LostSpotTest, ASpotInNoFlagZoneIsKept) {
+    EXPECT_TRUE(keeps({2, 1}, k_in_one));
+    EXPECT_TRUE(keeps({2, 2}, k_in_authored_zone)) << "the rule is about flag zones only";
+}
+
+TEST_F(LostSpotTest, WithoutOwnersThatFitTheMapTheSpotIsKept) {
+    EXPECT_TRUE(keeps({}, k_in_flag_zone));
+    EXPECT_TRUE(keeps({2}, k_in_flag_zone));
+    EXPECT_TRUE(keeps({2, 1, 1}, k_in_flag_zone));
+}
+
+TEST_F(LostSpotTest, ThePickedTeamDecidesAndWithoutOneTheServersTeam) {
+    m_funnel.join_funnel.team = 2;
+    m_funnel.server_team = 1;
+    EXPECT_TRUE(keeps({2, 1}, k_in_flag_zone));
+    EXPECT_FALSE(keeps({1, 1}, k_in_flag_zone));
+    m_funnel.join_funnel.team.reset();
+    EXPECT_TRUE(keeps({1, 1}, k_in_flag_zone));
+    EXPECT_FALSE(keeps({2, 1}, k_in_flag_zone));
+}
+
+TEST_F(LostSpotTest, WithoutARememberedSpotNothingHappens) {
+    setOwners({2, 1});
+    m_funnel.reopen_with_spot = true;
+    forgetLostSpot(m_funnel, *m_in.view, m_map);
+    EXPECT_FALSE(m_funnel.remembered_spawn.has_value());
+    EXPECT_TRUE(m_funnel.reopen_with_spot);
 }
 
 }  // namespace
