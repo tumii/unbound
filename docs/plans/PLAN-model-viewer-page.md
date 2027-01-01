@@ -30,7 +30,7 @@ Out (do not add):
 ## Current state
 
 After the engine plan:
-- `app/model_viewer.hpp`: `--model-view --panel-port <P> --ready-file <path>` writes `port <N>` or `error <message>` to the ready file, serves `POST /frame` on 127.0.0.1:N to pages of the panel on port P, and ends after 30 s without requests or on SIGTERM. The protocol is `serveModelFrames`' Doxygen.
+- `app/model_viewer.hpp`: `--model-view --panel-port <P> --ready-file <path>` writes `port <N>` or `error <message>` to the ready file, serves `POST /frame` on 127.0.0.1:N to pages of the panel on port P, and ends after 5 minutes without requests or on SIGTERM. Until the visual fidelity branch is in `main` it takes about 30 s to get ready (engine plan, "The start"). The protocol is `serveModelFrames`' Doxygen.
 - The `gender` key exists in `ModelShotSpec`.
 
 Before it, unchanged:
@@ -75,6 +75,8 @@ Controls, in order: suit, gender, the loadout rows, team, flag, player colour, e
 
 The picture is `<canvas id="model-view">`, its pixel size taken from the answer's headers, its CSS `width:100%; aspect-ratio:16/9`. The status line `#model-status` stays under it. `#model-render` goes.
 
+The loading text `<div id="model-loading">` lies centred over the canvas (`position:absolute` in the picture's box, 1.5em, on a dark translucent plate, `pointer-events:none`). From `start` until the viewer's first answer to a frame request it reads `Loading the suits... <n> s`, `n` the whole seconds since `start`; it is hidden from that answer on (200, 400 or 500), and when the start fails or the stream stops (`stop`, or `visible()` false). The canvas is dark until the first picture; after a restart the last picture stays under the text.
+
 The number fields of `camera at` and `look at` are the only place the camera is kept. The mouse reads them, computes, and writes them back, and so do the preset buttons; `modelSpecText` is built from the fields as today, plus `gender`. So there is no second state to keep in step, and a hand-typed camera works.
 
 Mouse on the canvas (pointer events with capture):
@@ -85,18 +87,20 @@ One function runs a stream, so that another page can use it later:
 
 ```js
 // Streams the live model of `specText()` (a model shot's text form) into `canvas` while `visible()`
-// holds, and reports through `onStatus(text)`. Returns { start, stop }; start while running does
-// nothing. One request is under way at a time; the next one is sent after the picture was drawn
-// and the browser asks for a new one (requestAnimationFrame).
-function makeModelStream(canvas, specText, visible, onStatus)
+// holds, and reports through `onStatus(text)`. `onLoading(seconds)` is called with the whole seconds
+// since start until the viewer's first answer to a frame request, and once with null at that
+// answer, or when the start failed or the stream stopped before it. Returns { start, stop }; start while running does nothing. One
+// request is under way at a time; the next one is sent after the picture was drawn and the browser
+// asks for a new one (requestAnimationFrame).
+function makeModelStream(canvas, specText, visible, onStatus, onLoading)
 ```
 
-- `start`: `POST /model_viewer`, then `GET /model_viewer` every 250 ms until `ready` (then stream from `http://127.0.0.1:<port>/frame`, always by this address, because the viewer binds IPv4) or `failed` (status: the error). Status meanwhile: `starting the viewer...`.
+- `start`: `POST /model_viewer`, then `GET /model_viewer` every 250 ms until `ready` (then stream from `http://127.0.0.1:<port>/frame`, always by this address, because the viewer binds IPv4) or `failed` (status: the error). Meanwhile the loading text shows and the status line is empty.
 - 200: draw with `putImageData`. Once a second the status reads `live, <n> pictures/s`.
 - 400: the status shows the message, the last picture stays, the next request follows after 200 ms.
 - 500: as 400, with its text.
 - The request fails: `the viewer was closed; click the picture to start it again`, and the stream stops. A click starts it.
-- `visible()` false (another page of the panel, or `document.hidden`): no more requests; the viewer ends itself after 30 s. Opening the tab, or coming back to the browser tab with the model page open, calls `start` again.
+- `visible()` false (another page of the panel, or `document.hidden`): no more requests; the viewer ends itself after 5 minutes. Opening the tab, or coming back to the browser tab with the model page open, calls `start` again.
 
 ### Camera rules
 
@@ -170,13 +174,13 @@ Endpoint table, in place of the two removed rows:
 //   GET  /model_viewer           the same for the control's status, which starts nothing.
 ```
 
-`servePanel`'s fifth parameter becomes `ModelViewerControl const& model_viewer = {}`; a control with either function empty counts as none. The header's paragraph on the page describes the live tab: canvas `model-view`, status `model-status`, select `model-gender` with the options male (selected) and female.
+`servePanel`'s fifth parameter becomes `ModelViewerControl const& model_viewer = {}`; a control with either function empty counts as none. The header's paragraph on the page describes the live tab: canvas `model-view`, loading text `model-loading`, status `model-status`, select `model-gender` with the options male (selected) and female.
 
 `app/model_viewer_child.hpp`:
 
 ```cpp
 /// \brief How long a viewer may take until it is ready.
-inline constexpr std::chrono::milliseconds k_model_viewer_start_limit{30'000};
+inline constexpr std::chrono::milliseconds k_model_viewer_start_limit{120'000};
 
 /// \brief The state the ready file's text stands for: k_ready with the port for "port <1..65535>\n",
 ///   k_failed with the message for "error <message>\n", k_starting for an empty text and everything
@@ -270,7 +274,7 @@ None. No config key, wire, map or sim change; `docs/KEYS.md` lists game keys and
 - `spawnTracked` with each `ChildConsole` (POSIX: same behaviour).
 - `modelViewerJson`: all four phases; a message with quotes and a backslash.
 - `/model_viewer` on a served panel: POST calls `start` once with the panel's own port, GET calls `status` only; each phase's answer; without a control 503 for both; a foreign `Origin` 403 and no call; `/model_view` and `/model_view.png` answer 404.
-- The page (as the existing page tests read it): one canvas `model-view`; `model-gender` a select with male selected and female; no `model-render`; the camera functions are in the served page and no marker is left.
+- The page (as the existing page tests read it): one canvas `model-view`; one element `model-loading`; `model-gender` a select with male selected and female; no `model-render`; the camera functions are in the served page and no marker is left.
 - `modelViewerStatusOf`: both forms, port 0, 65535, 65536, letters, no line end, an empty text, an empty message.
 - `ModelViewerChild` with small shell scripts in place of the client, as `launch_test` does: the argv; starting, then ready once the script wrote the file; a second start while running starts nothing; ended after ready is off; ended before with and without a message; over the start limit (a short one) failed and the process gone; missing executable; stop ends a running one and is harmless without one; start after a failure starts anew; an old ready file is not believed.
 - `embed_html.py`: one marker replaced; a missing and a doubled marker refused; the terminator inside a script refused.
@@ -286,7 +290,7 @@ Not to be tested: layout, colours, status wording beyond the contract, turn spee
 Superseded, to delete at merge: P-CFG-16, P-CFG-17. In P-MERC-05 the words "render the default (MERC, no flag), then each suit" become "pick the default (MERC, no flag), then each suit".
 
 - P-CFG-92 Live model tab (`./play --configure`, loadouts > model; browser window 1280x720, then 1920x1080; once in Firefox, once in Chromium; once with the panel at `http://localhost:<port>/`):
-  - After a short "starting the viewer..." the suit stands on a light grey plinth over green hills, and the status reads "live, <n> pictures/s" with n at 30 or more. Wrong: a browser question about local network access, an empty picture, "the viewer was closed".
+  - "Loading the suits... <n> s" stands in the middle of the picture and counts up, readable, then goes away; the suit stands on a light grey plinth over green hills, and the status reads "live, <n> pictures/s" with n at 30 or more. Wrong: a browser question about local network access, an empty picture, "the viewer was closed".
   - Drag left, right, up, down: the suit follows the cursor like a thing held by hand. Wrong: it turns against the hand, lags visibly, or flips at the top. Over: a small move spins it.
   - Wheel: closer and farther smoothly while the page stays where it is. Shift and drag: up and down, feet and helmet both reachable close up.
   - Change suit, team and a weapon: the new suit is there in well under a second, without flicker, debris or a pose melting over from the old one.

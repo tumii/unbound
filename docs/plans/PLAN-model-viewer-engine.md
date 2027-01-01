@@ -104,7 +104,7 @@ All are engineering choices of this plan.
 | Constant | Value | Where | Why |
 |---|---|---|---|
 | `k_model_view_width_px`, `k_model_view_height_px` | 1280, 720 | `model_viewer.hpp` | the still's size; the timing gate may lower it, see there |
-| `k_model_viewer_idle_limit` | 30 s | `model_viewer.hpp` | frees GPU memory soon after the page is left or the panel died |
+| `k_model_viewer_idle_limit` | 5 min | `model_viewer.hpp` | developer, 2027-01-01: a short look at another tab must not cost a new start; the panel stops the viewer before it starts a game |
 | `k_model_run_max_step_ns` | 100,000,000 | `model_run.hpp` | after a pause the suit carries on instead of catching up |
 | `k_frame_server_max_connections` | 8 | `frame_server.hpp` | a browser opens up to 6 per host |
 | `k_frame_server_max_request_bytes` | 65,536 | `frame_server.hpp` | a spec is under 1 KiB; the rest is headers |
@@ -265,7 +265,7 @@ inline constexpr int k_model_view_width_px = 1280;
 inline constexpr int k_model_view_height_px = 720;
 
 /// \brief How long the viewer stays without a request before it ends itself.
-inline constexpr std::chrono::milliseconds k_model_viewer_idle_limit{30'000};
+inline constexpr std::chrono::milliseconds k_model_viewer_idle_limit{300'000};
 
 /// \brief What `--model-view` is told.
 struct ModelViewerArgs {
@@ -322,14 +322,22 @@ Every time is from sending the request to having read the whole picture.
 
 | Measure | How | Limit |
 |---|---|---|
-| `boot` | process start to ready file, median of 3 starts (the third stays for the rest) | 10,000 ms |
+| `boot` | process start to ready file, median of 3 starts (the third stays for the rest) | 60,000 ms for now, see "The start" |
 | `orbit` | for each of 9 bodies (light, medium, heavy; merc, core, deep; default loadout): 30 frames not counted, then 300 frames, the camera turning 2 degrees a frame at 3500 mm; p95 per body, the worst judged | 33.3 ms |
 | `switch` | on the medium merc: `in_hand` alternates between `melee` and `default` every 60 frames, 600 frames; p95 | 33.3 ms |
 | `change` | 27 new worlds: variants (male without flag, female without flag, male with `flag = core`) outermost, then the 3 teams, then the 3 suits, so every request changes the suit; the largest of the 27 first answers | 500 ms |
 | `memory` | growth of the viewer's `VmRSS` over 200 further new worlds and 3000 orbit frames, against its value right before them | 100 MB |
 
-Sources of the limits: 33.3 ms is 30 pictures a second, the least that still reads as turning something by hand; 500 ms is the "short load for a new loadout" the developer accepts; 10 s and 100 MB (half a megabyte a change) are engineering choices.
-At these limits a run takes at most about six minutes per GPU (orbit 99 s, switch 20 s, change 14 s, memory 200 s, boot 30 s).
+Sources of the limits: 33.3 ms is 30 pictures a second, the least that still reads as turning something by hand; 500 ms is the "short load for a new loadout" the developer accepts; 60 s (about twice what was measured) and 100 MB (half a megabyte a change) are engineering choices.
+At these limits a run takes at most about nine minutes per GPU (orbit 99 s, switch 20 s, change 14 s, memory 200 s, boot 180 s).
+The script gives up on a start after `BOOT_TIMEOUT_S` = 120, above the limit, so that a miss is reported as a miss.
+
+**The start.** `main` shapes every suit mesh at start: 27 to 33 s on one thread, nearly all of it in `buildSuitMeshUpload(k_high)`.
+On `feature/visual-fidelity-opus-5-6` the suits are baked at build time: the same call took 0.25 s there (`894068f9e`), and a whole scene viewer start with one picture 6.0 and 6.1 s.
+Decision of the developer, 2027-01-01: accept the long start behind a loading text for now, and expect 10 s once that branch is in `main`.
+So this plan merges with the 60 s limit and does not wait for the branch; do not speed up the suit builds here.
+At the merge the orchestrator files an issue (area: presentation): "Model viewer start: back to 10 s once the suits are baked".
+Done when the visual fidelity branch is in `main`, `LIMITS["boot"]` is 10,000 ms and the gate exits 0 on both GPUs; a miss goes to the planner.
 
 Output: one line per measure, `<name> <value> <unit> limit <limit> PASS|FAIL`; before the verdict of `orbit` and `change` also the p50 and p95 per body, and the medians of both `X-Frame-Micros` parts, so a miss can be placed in the update, the draw or the transfer. The same as `timing.json` in `--out` (a temp directory without it, its path printed).
 Exit codes: 0 every limit held, 1 a limit missed, 2 usage, 3 refused (busy machine, no `/dev/dri`, wrong GPU), 4 the build or the viewer failed.
