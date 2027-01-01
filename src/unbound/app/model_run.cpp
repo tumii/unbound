@@ -38,7 +38,7 @@ std::uint8_t wantedSlot(ModelShotSpec const& spec, PlayerState const& agent) {
 }
 
 /// \brief The input that holds `spec`'s look and asks for its in-hand slot while another is
-/// current.
+///   current.
 PlayerInputState inputFor(ModelShotSpec const& spec, PlayerState const& agent) {
     PlayerState looking = agent;
     looking.live.look.view_yaw = yawToQuantum(spec.look_yaw_deg * k_radians_per_degree);

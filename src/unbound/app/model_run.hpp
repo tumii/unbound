@@ -24,8 +24,7 @@ inline constexpr std::int64_t k_model_run_max_step_ns = 100'000'000;
 /// \brief One suit on the viewer's stage that lives on while its description changes: what the live
 ///   model viewer shows. No renderer and no clock of its own.
 /// \detail The suit stands where buildModelShotWorld puts it for as long as it is updated, and
-/// keeps
-///   a flag it carries.
+///   keeps a flag it carries.
 class ModelRun {
    public:
     /// \brief A run that shows nothing until its first update.
@@ -41,15 +40,16 @@ class ModelRun {
     ///   the loadout) while another one is current, so a changed `in_hand` plays the game's slot
     ///   switch. The other keys change no world. A new world starts without a remainder.
     /// \return Empty when `spec` is shown. modelShotSpecError's text when that is not empty;
-    /// nothing
-    ///   has changed then and the spec before stays the last accepted one. "camera_at and look_at
-    ///   coincide" when modelShotCameraIfDefined has no camera; the world has moved on then and
-    ///   `spec` is the last accepted one.
+    ///   nothing has changed then, and the spec before stays the last accepted one and the shown
+    ///   one. "camera_at and look_at coincide" when modelShotCameraIfDefined has no camera; the
+    ///   world has moved on then and `spec` is the last accepted one.
     [[nodiscard]] std::string update(ModelShotSpec const& spec, std::int64_t elapsed_ns);
 
     /// \brief modelShotScene of the shown spec at the run's present time (the world's tick plus the
     ///   remainder not yet stepped).
-    /// \pre The last update returned an empty string.
+    /// \pre At least one update returned an empty string, and no update after the last such one
+    ///   returned "camera_at and look_at coincide". A spec refused with modelShotSpecError's text
+    ///   does not matter: the scene is then still the one of the spec before.
     [[nodiscard]] FrameScene scene(ColorPalette const& palette) const;
 
     /// \brief The present world.

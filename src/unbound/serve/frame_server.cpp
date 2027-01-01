@@ -50,8 +50,7 @@ bool readRequestLine(std::string_view line, FrameRequest* request) {
 }
 
 /// \brief The body's length as `headers` give it, 0 without a Content-Length; nullopt when it
-/// cannot
-///   be told.
+///   cannot be told.
 std::optional<std::size_t> bodyLength(std::string_view headers) {
     if (findHeader(headers, "transfer-encoding").count != 0) return std::nullopt;
     HeaderMatch const length = findHeader(headers, "content-length");

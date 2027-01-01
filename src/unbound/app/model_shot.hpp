@@ -83,10 +83,11 @@ inline constexpr int k_model_shot_height_px = 720;
 
 /// \brief The scene of one model picture: `world`'s only agent as the ego in the third-person view
 ///   from `camera`, with its flags, in the spec's suit model, armour, gender and colours.
-/// \detail `snapshot_ns` is `world.tick`'s time and `pose_ns` and the scene's `now_ns` are
-/// `now_ns`;
-///   positions are the tick's. `death_debris` is false: a suit that is replaced does not fall
-///   apart. Everything else is as runModelShot documents. Pure.
+/// \detail `body_color` feeds the ego's player role and `effect_color` its effect role
+///   (`FrameSceneInput::ego_player`, `ego_effect`); the team role is `palette`'s for the agent's
+///   team. `snapshot_ns` is `world.tick`'s time and `pose_ns` and the scene's `now_ns` are
+///   `now_ns`; positions are the tick's. `death_debris` is false: a suit that is replaced does not
+///   fall apart. Everything else is as runModelShot documents. Pure.
 /// \pre `world` holds exactly one agent and came from buildModelShotWorld, stepped or not;
 ///   0 <= now_ns - toNanos(world.tick) <= k_physics_tick_ns.
 [[nodiscard]] FrameScene modelShotScene(ModelShotSpec const& spec, WorldState const& world,

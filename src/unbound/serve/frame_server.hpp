@@ -76,8 +76,7 @@ class FrameServer {
     [[nodiscard]] std::uint16_t port() const;
 
     /// \brief Takes what has arrived, answers every complete request and returns without waiting
-    /// for
-    ///   more; the number of requests handed to `handler`.
+    ///   for more; the number of requests handed to `handler`.
     /// \detail At most one request per connection and call, so two busy clients take turns. A
     ///   request for which panelPageOrigin gives nothing is answered 403 text/plain "request from
     ///   another page refused\n" without any Access-Control header, its connection closed, and
