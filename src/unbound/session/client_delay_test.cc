@@ -49,6 +49,7 @@
 #include "src/unbound/session/client_session.hpp"
 #include "src/unbound/session/delayed_spool.hpp"
 #include "src/unbound/session/session_feed.hpp"
+#include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/latched_input_buffer.hpp"
@@ -1119,6 +1120,32 @@ TEST_F(DelayedClientMapTest, TheFirstLiveViewAfterAMapChangeAlreadyNamesTheNewMa
     ASSERT_NO_FATAL_FAILURE(expectLive(c));
 }
 
+// The host sends a delayed client no Welcome at a map change, and its session info loads nothing.
+TEST_F(DelayedClientMapTest, AMissingMapEndsTheSessionOnceTheClientIsLiveAgain) {
+    std::string const missing = "maps/not_here.map.ubd";
+    startHost(k_delay_s);
+    warm(300);
+    Client& c = startClient();
+    ASSERT_TRUE(until([&] { return hasDelayedPicture(c.view()); }));
+    m_host->changeMap("not_here", m_map, worldWithBots(m_map));
+    m_map_name = missing;
+    m_bots = {900, 901};
+    ASSERT_TRUE(until([&] { return c.view().session.map_name == missing; }))
+        << "the delayed match never reached the new map";
+    ASSERT_TRUE(c.view().delay.delayed) << "setup";
+    EXPECT_EQ(c.view().connect.refusal, ConnectRefusal::k_none) << "it left while delayed";
+    EXPECT_EQ(m_host->joinerCount(), 1U);
+
+    c.join(1);
+    ASSERT_TRUE(until([&] { return c.view().connect.refusal != ConnectRefusal::k_none; }))
+        << "it stayed on a map it does not have";
+    EXPECT_EQ(c.view().connect.refusal, ConnectRefusal::k_map_missing);
+    EXPECT_EQ(c.view().connect.missing_map, missing);
+    EXPECT_TRUE(until([&] { return m_host->joinerCount() == 0; },
+                      milliseconds(k_client_timeout_ticks * 10 / 2)))
+        << "the host waits for its timeout";
+}
+
 TEST_F(DelayedClientMapTest, AModeChangeReachesTheWatcherOneDelayLater) {
     startHost(k_delay_s);
     warm(300);
@@ -1236,6 +1263,18 @@ class DelayedClientReconnectTest : public DelayedClientTest {
         ASSERT_NO_FATAL_FAILURE(cutUntilHello());
         EXPECT_TRUE(c.view().delay.delayed) << "the outage alone ends nothing";
     }
+    // Host ticks until the client shows nothing of the old host's match any more. What it shows
+    // before is not looked at: m_past holds the new host's match only.
+    void reachTheNewHost(Client& c) {
+        std::uint64_t const old_epoch = c.view().world_epoch;
+        auto const deadline = Clock::now() + milliseconds(15'000);
+        while (c.view().world_epoch == old_epoch) {
+            ASSERT_LT(Clock::now(), deadline) << "it never reconnected";
+            std::this_thread::sleep_for(milliseconds(10));
+            tickHost();
+        }
+        m_next = Clock::now();
+    }
 };
 
 TEST_F(DelayedClientReconnectTest, ToTheSameHostItIsDelayedAgain) {
@@ -1295,6 +1334,51 @@ TEST_F(DelayedClientReconnectTest, APlayerWhoKnewADelayForgetsItAtAHostWithoutOn
         << "setup: it never reconnected";
     ASSERT_NO_FATAL_FAILURE(expectLive(c));
     EXPECT_EQ(c.view().delay, DelayView{});
+}
+
+// The new host counts its mode changes from 0, below what the client has counted at the old one.
+TEST_F(DelayedClientReconnectTest, ARestartedHostsModeChangesAreCountedOnTopOfTheOldOnes) {
+    auto const change_mode = [&] {
+        m_host->setModeRules(longWarmup(ModeKind::k_ctf));
+        m_host->resetTeamsForNewMode();
+    };
+    // The match state goes out on a cadence and shows one delay later.
+    constexpr milliseconds k_long_patience{15'000};
+    startHost(/*delay_s=*/1);
+    warm(200);
+    Client& c = startClient();
+    c.spectate();
+    ASSERT_TRUE(until([&] { return watchesDelayed(c.view()); }, k_long_patience));
+    // Past the next repeat of the match state, so that the client surely has its baseline.
+    constexpr auto k_cadence = static_cast<std::int64_t>(k_roster_rebroadcast_ticks);
+    std::int64_t const repeated = (now() / k_cadence + 1) * k_cadence;
+    ASSERT_TRUE(until([&] { return tickShown(c.view()).value_or(0) > repeated; }, k_long_patience));
+    std::uint32_t const at_first = c.view().local.mode_changes;
+    change_mode();
+    ASSERT_TRUE(
+        until([&] { return c.view().local.mode_changes == at_first + 1; }, k_long_patience));
+    c.spectate();
+    ASSERT_TRUE(until([&] { return watchesDelayed(c.view()); }, k_long_patience));
+
+    ASSERT_NO_FATAL_FAILURE(loseTheHost(c));
+    startHost(/*delay_s=*/1);
+    warm(200);
+    m_link->cut = false;
+    ASSERT_NO_FATAL_FAILURE(reachTheNewHost(c));
+    ASSERT_TRUE(until([&] { return watchesDelayed(c.view()); }, k_long_patience))
+        << "it no longer watches by choice";
+    std::int64_t const pictured = now();
+    ASSERT_TRUE(until([&] { return tickShown(c.view()).value_or(0) > pictured; }, k_long_patience));
+    EXPECT_EQ(c.view().local.mode_changes, at_first + 1);
+    EXPECT_TRUE(watchesDelayed(c.view()));
+
+    change_mode();
+    std::int64_t const changed = now();
+    ASSERT_TRUE(
+        until([&] { return c.view().local.mode_changes != at_first + 1; }, k_long_patience));
+    EXPECT_EQ(c.view().local.mode_changes, at_first + 2);
+    EXPECT_GE(now() - changed, delayTicks());
+    EXPECT_TRUE(c.view().delay.delayed);
 }
 
 // --- recording -----------------------------------------------------------------------------------

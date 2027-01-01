@@ -42,7 +42,10 @@ cc_library(
     srcs = ["connect_progress.cpp"],
     hdrs = ["connect_progress.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//unbound/common:game_version"],
+    deps = [
+        "//unbound/common:file_kinds",
+        "//unbound/common:game_version",
+    ],
 )
 
 cc_test(
@@ -1332,6 +1335,25 @@ cc_test(
     ],
 )
 
+# The large scoreboard's state: open or closed, when it closes by itself, the Tab press it used.
+cc_library(
+    name = "large_scoreboard",
+    hdrs = ["large_scoreboard.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/render:api"],
+)
+
+cc_test(
+    name = "large_scoreboard_test",
+    srcs = ["large_scoreboard_test.cc"],
+    deps = [
+        ":large_scoreboard",
+        "//src/unbound/render:api",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Relative mouse mode as a pure function of the screen state.
 cc_library(
     name = "mouse_mode",
@@ -1481,6 +1503,7 @@ cc_library(
         ":hud_weapon_keys",
         ":keys",
         ":killcam",
+        ":large_scoreboard",
         "//src/unbound/config:loadout_config",
         ":loadout_notice",
         ":match_summary",
@@ -1560,6 +1583,31 @@ cc_test(
         "//unbound/game:poll_state",
         "//src/unbound/ui:voice_grid",
         "//src/unbound/ui:voice_menu",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The large scoreboard through stepShell: opening and closing in play, the held view, the dropped
+# weapon keys, the spent Tab and the summary that arrives over it.
+cc_test(
+    name = "large_scoreboard_shell_test",
+    srcs = ["large_scoreboard_shell_test.cc"],
+    deps = [
+        ":frame_inputs",
+        ":keys",
+        ":session_datums",
+        ":shell",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/input:keymap",
+        "//src/unbound/overview:overview_structure_levels",
+        "//src/unbound/render:api",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:types",
+        "//unbound/common:vec3",
+        "//unbound/state:spectator_list",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

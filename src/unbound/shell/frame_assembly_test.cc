@@ -243,6 +243,71 @@ class FrameAssemblyTest : public ::testing::Test {
     ShellRequests m_requests;
 };
 
+// -- the large scoreboard -------------------------------------------------------------------
+
+// A view with one scored player and three watchers.
+class LargeScoreboardAssemblyTest : public FrameAssemblyTest {
+   protected:
+    LargeScoreboardAssemblyTest() {
+        PlayerScore row;
+        row.agent_id = 7;
+        row.team_id = 1;
+        m_view->stats =
+            std::make_shared<std::vector<PlayerScore> const>(std::vector<PlayerScore>{row});
+        m_watchers.total = 3;
+        m_watchers.names = {"Ann", "Bob"};
+        m_view->spectators = std::make_shared<SpectatorList const>(m_watchers);
+        begin();
+    }
+
+    void holdTab(bool held) { m_in.held_keys[k_key_tab] = held; }
+
+    void expectFilled(FrameAssembly const& a) const {
+        ASSERT_EQ(a.overlays.scoreboard.size(), 1U);
+        EXPECT_EQ(a.overlays.scoreboard[0].team_id, 1);
+        EXPECT_EQ(a.overlays.spectators, m_watchers);
+    }
+
+    SpectatorList m_watchers;
+};
+
+TEST_F(LargeScoreboardAssemblyTest, TheOpenBoardFillsRowsAndSpectatorsButShowsNoTabBoard) {
+    ASSERT_TRUE(assemble().overlays.scoreboard.empty());
+    m_context.large_scoreboard_open = true;
+    for (bool const tab : {false, true}) {
+        holdTab(tab);
+        FrameAssembly const a = assemble();
+        EXPECT_FALSE(a.overlays.show_scoreboard) << tab;
+        expectFilled(a);
+    }
+}
+
+TEST_F(LargeScoreboardAssemblyTest, ASpentTabShowsNoTabBoard) {
+    holdTab(true);
+    FrameAssembly const fresh = assemble();
+    EXPECT_TRUE(fresh.overlays.show_scoreboard);
+    expectFilled(fresh);
+
+    m_context.tab_spent = true;
+    FrameAssembly const spent = assemble();
+    EXPECT_FALSE(spent.overlays.show_scoreboard);
+    EXPECT_TRUE(spent.overlays.scoreboard.empty());
+    EXPECT_EQ(spent.overlays.spectators, SpectatorList{});
+}
+
+TEST_F(LargeScoreboardAssemblyTest, ACameraTracksBoardYieldsToTheOpenLargeOne) {
+    m_context.track_scoreboard = true;
+    m_context.tab_spent = true;
+    FrameAssembly const closed = assemble();
+    EXPECT_TRUE(closed.overlays.show_scoreboard) << "a spent Tab does not hide the track's board";
+    expectFilled(closed);
+
+    m_context.large_scoreboard_open = true;
+    FrameAssembly const open = assemble();
+    EXPECT_FALSE(open.overlays.show_scoreboard);
+    expectFilled(open);
+}
+
 // -- makeAssemblyState / beginAssemblyFrame -------------------------------------------------
 
 TEST_F(FrameAssemblyTest, FirstStateIsEmptyWithTheFpsWindowStartingNow) {

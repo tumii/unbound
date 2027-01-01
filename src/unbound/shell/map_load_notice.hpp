@@ -45,6 +45,7 @@ struct MapLoadState {
     bool box_presented = false;                ///< the box was submitted in an earlier frame
     std::optional<std::int64_t> loaded_at_ns;  ///< when the last load finished
     std::string shown;                         ///< the map name the box names
+    std::string failed;  ///< the announced name whose load failed, not tried again; or empty
 };
 
 /// \brief What one frame does.
@@ -64,6 +65,10 @@ struct MapLoadFrame {
 ///   - `announced` differs from `current` and equals `pending`: with box_presented false the
 ///     box is drawn and nothing is loaded; with box_presented true both load_now and draw_box
 ///     are set.
+///   - `announced` non-empty, different from `current` and equal to `failed`: nothing is loaded and
+///     no box is drawn; pending stays empty.
+///   `failed` clears when `announced` is empty, equals `current` or is another name, so a later
+///   announcement of the same name is tried once more.
 ///   stepMapLoad never sets box_presented: the caller does, through markMapLoadBoxPresented, in
 ///   every frame that really submitted the box. So a load always follows at least one frame
 ///   that showed the box.
@@ -72,6 +77,7 @@ struct MapLoadFrame {
     MapLoadFrame frame;
     if (announced.empty() || announced == current) {
         state.pending.clear();
+        state.failed.clear();
         state.box_presented = false;
         if (state.loaded_at_ns.has_value()) {
             if (now_ns - *state.loaded_at_ns < k_map_load_box_hold_ns) {
@@ -82,6 +88,8 @@ struct MapLoadFrame {
         }
         return frame;
     }
+    if (announced == state.failed) return frame;
+    state.failed.clear();
     if (announced != state.pending) {
         state.pending = std::string(announced);
         state.shown = state.pending;
@@ -104,7 +112,8 @@ struct SessionMapLoad {
 /// \detail - `loading` non-empty and different from `current`: the box names `loading` and
 ///     nothing loads: when `loading` differs from `state.pending`, pending = shown = loading,
 ///     box_presented = false and loaded_at_ns clears; then draw_box = true, load_now = false
-///     (whatever `announced` says).
+///     (whatever `announced` says). `failed` clears: a session that loads the map again announces
+///     it anew.
 ///   - otherwise exactly `stepMapLoad(state, announced, current, now_ns)`.
 ///   So when the session finishes and announces the same name with `loading` empty, a box that
 ///   was presented loads in that very frame (pending == announced, box_presented true). A
@@ -116,6 +125,7 @@ struct SessionMapLoad {
                                                      std::int64_t now_ns) {
     if (loading.empty() || loading == current)
         return stepMapLoad(state, announced, current, now_ns);
+    state.failed.clear();
     if (loading != state.pending) {
         state.pending = std::string(loading);
         state.shown = state.pending;
@@ -138,6 +148,16 @@ inline void noteMapLoaded(MapLoadState& state, std::int64_t now_ns) {
     state.pending.clear();
     state.box_presented = false;
     state.loaded_at_ns = now_ns;
+}
+
+/// \brief The load of state.pending failed: `failed` becomes the pending name; pending and
+///   box_presented clear, loaded_at_ns clears. Nothing happens without a pending name.
+inline void noteMapLoadFailed(MapLoadState& state) {
+    if (state.pending.empty()) return;
+    state.failed = state.pending;
+    state.pending.clear();
+    state.box_presented = false;
+    state.loaded_at_ns.reset();
 }
 
 }  // namespace unbound::shell

@@ -162,6 +162,7 @@ std::vector<ScoreRow> scoreRowsFrom(
                                 s.top_speed_mm_s, s.captures, s.returns, s.score, s.present,
                                 shootoutLinePosition(shootout_lines, s.team_id, s.agent_id)});
         if (modeHasRoles(mode)) rows.back().role = s.role;
+        rows.back().counts = s.counts;
     }
     std::sort(rows.begin(), rows.end(), scoreRowBefore);
     return rows;

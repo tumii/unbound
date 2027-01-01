@@ -22,6 +22,7 @@
 #include "src/unbound/shell/funnel_state.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
 #include "src/unbound/shell/killcam.hpp"
+#include "src/unbound/shell/large_scoreboard.hpp"
 #include "src/unbound/shell/match_summary.hpp"
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
@@ -51,6 +52,7 @@ struct ShellState {
     AssemblyState assembly;
     RequestState request_ids;
     MatchSummaryScreenState match_summary;
+    LargeScoreboardState large_scoreboard;
     Slice active_slice{};
     CameraTrackState camera_track;  ///< the replay track's release and speed state
     /// The resolved colours for the local viewer: built by makeShellState, refreshed by stepShell
@@ -163,8 +165,9 @@ struct FrameLabels {
     /// nullopt while the voice menu is open or the poll holds nothing.
     std::optional<ui::PollPanelView> poll_panel;
     /// The summary screen's tag to draw: MatchSummaryScreenState::shown when matchSummaryDrawn
-    /// holds over this frame's gates (Tab held, settings, loadout screen, chat, app mode, the
-    /// after-death view, a running highlight), else null.
+    /// holds over this frame's gates (Tab held unless the large scoreboard spent the press, the
+    /// large scoreboard, settings, loadout screen, chat, app mode, the after-death view, a running
+    /// highlight), else null.
     std::shared_ptr<MatchSummaryTag const> match_summary;
     bool match_summary_focused = false;  ///< MatchSummaryScreenState::focused
     /// Award highlights may start: not a replay session and the match phase is not k_live.
@@ -173,6 +176,7 @@ struct FrameLabels {
     std::optional<TickPoint> rewind_first_tick;
     /// A highlight runs (SessionView::highlight.active): the app draws the way back to the summary.
     bool highlight_hint = false;
+    bool large_scoreboard = false;  ///< the large scoreboard draws (LargeScoreboardState::open)
 };
 
 /// \brief One frame's results for the app to act on.
@@ -247,10 +251,13 @@ struct ShellOutputs {
 ///   3. After the events: an open voice menu closes when voiceMenuAllowed fails on the live
 ///      state or its page is no longer ui::voiceMenuOpen under the live availability (a role or
 ///      poll change; RoutingState::voice_menu_keys kept), judged after the join funnel's view sync
-///      so the labels never carry a page that is not open; the relative mouse mode
-///      (app::wantsRelativeMouse over the panels, chat, debug spectate, spectating and the held
-///      right button; in debug spectate a view the spectator camera turns counts as looking without
-///      the button).
+///      so the labels never carry a page that is not open; before the relative mouse mode, the
+///      large scoreboard closes by itself (observeLargeScoreboard over Tab held, the app mode, the
+///      panels as the events left them, a running highlight, and a summary that
+///      observeMatchSummaries opened or replaced in this frame's top); the relative mouse mode
+///      (app::wantsRelativeMouse over the panels, the large scoreboard, chat, debug spectate,
+///      spectating and the held right button; in debug spectate a view the spectator camera turns
+///      counts as looking without the button).
 ///   4. beginAssemblyFrame (with CameraState::debug_spectate), the HUD pointer (updateHudPointer;
 ///      a row's follow goes to followFromHud and drops the spectator click), syncFunnelFromView,
 ///      forgetLostSpot, updateWatching (the last spectator click's cursor ray; the kill-cam request
@@ -284,13 +291,16 @@ struct ShellOutputs {
 ///   The summary screen (observeMatchSummaries) is folded last in the frame top, before routing;
 ///   ToggleMatchSummary and CloseMatchSummary apply toggleMatchSummary / closeMatchSummary, and
 ///   panels.match_summary_focused follows the screen's focus for routing, the relative mouse and
-///   the controls. Last frame's PanelActions::highlight_pick issues KillCamRequest{0, k_highlight,
-///   agent, tick} with the panel actions; LeaveHighlight issues KillCamRequest{0, k_skip};
-///   highlightCameraRequest runs every frame and feeds updateWatching when killcamCameraRequest
-///   gives k_none.
-///   Release: in a replay (`session.replay_mode`) with `session.camera_track` set, a routed
-///   SpectatorKey, ToggleView or SelectView among a routing step's commands, a HUD player-row
-///   follow, a spectator step that left a follow, flight or top view for free fly
+///   the controls. ToggleLargeScoreboard applies toggleLargeScoreboard, and
+///   panels.large_scoreboard_open follows LargeScoreboardState::open for routing, the relative
+///   mouse, the look and the controls. While the large scoreboard is open neither the Tab board nor
+///   the summary draws. Last frame's PanelActions::highlight_pick issues KillCamRequest{0,
+///   k_highlight, agent, tick} with the panel actions; LeaveHighlight issues KillCamRequest{0,
+///   k_skip}; highlightCameraRequest runs every frame and feeds updateWatching when
+///   killcamCameraRequest gives k_none. Release: in a replay (`session.replay_mode`) with
+///   `session.camera_track` set, a routed SpectatorKey, ToggleView or SelectView among a routing
+///   step's commands, a HUD player-row follow, a spectator step that left a follow, flight or top
+///   view for free fly
 ///   (`state.cameras.moved_to_free_fly`), or an issued playback command of kind k_faster, k_slower,
 ///   k_reset or k_set_speed
 ///   (`requests.playback` as steps 1-4 leave it, before step 5's track) sets
@@ -367,10 +377,11 @@ struct ShellOutputs {
 ///   Track scoreboard: while session.replay_mode, session.camera_track, replay playback active and
 ///   the track not released, it sets AssemblyContext::track_scoreboard to
 ///   trackScoreboardShown(track, displayed recording time) before assembling the frame, so the
-///   scoreboard shows whatever the Tab key and the chat field. A playback command that releases
+///   scoreboard shows whatever the Tab key and the chat field, but not over the open large
+///   scoreboard. A playback command that releases
 ///   the track (k_faster, k_slower, k_reset, k_set_speed) is judged first, so the board drops on
 ///   that same frame; a released track, or a frame without playback, leaves track_scoreboard
-///   false and the board shows only while Tab is held.
+///   false and the board shows only while Tab is held (not by a press the large scoreboard spent).
 [[nodiscard]] ShellOutputs stepShell(ShellState& state, FrameInputs const& in);
 
 /// \brief The agent whose first person the drawn shot shows, for whose side knowledge filters

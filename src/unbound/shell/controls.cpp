@@ -21,6 +21,14 @@ bool level(ActionLevels const& levels, InputAction action) {
     return levels[static_cast<std::size_t>(action)];
 }
 
+/// \brief Drops the levels that use a weapon: fire, throw and melee attack.
+void dropWeaponUse(ActionLevels& levels) {
+    for (InputAction action :
+         {InputAction::k_fire, InputAction::k_throw, InputAction::k_melee_attack}) {
+        levels[static_cast<std::size_t>(action)] = false;
+    }
+}
+
 /// \brief Drops every weapon-select level of `levels`.
 /// \detail The weapon-select keys default to keys (1-4) that overlap the join funnel's loadout
 ///   keys (1-9), so the two must never both be live.
@@ -63,6 +71,7 @@ ControlsOutput updateControls(ControlsState& state, FrameInputs const& in,
         context.panels.loadout_screen_open || context.panels.match_summary_focused,
         context.panels.tutorial_dialog_open);
     ActionLevels levels = out.input_live ? in.levels : ActionLevels{};
+    if (context.panels.large_scoreboard_open) dropWeaponUse(levels);
     dropKeyLevels(*in.input_bindings, context.masked_keys, &levels);
 
     render::FovCommands fov_commands = app::fovCommandsFromLevels(levels, state.prev_action_levels);

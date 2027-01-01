@@ -155,6 +155,7 @@
 #include "src/unbound/ui/chat_history.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
+#include "src/unbound/ui/live_scoreboard.hpp"
 #include "src/unbound/ui/match_summary_layout.hpp"
 #include "src/unbound/ui/role_counts.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
@@ -1659,8 +1660,11 @@ int main(int argc, char** argv) {
             std::string_view const loading = replay_mode || !view->map_loading
                                                  ? std::string_view{}
                                                  : std::string_view{view->map_loading->map_name};
+            // A session that left over this map owes no load: its box names the map instead.
+            bool const owes_no_load =
+                replay_mode || view->connect.refusal == unbound::ConnectRefusal::k_map_missing;
             map_load_frame = unbound::shell::stepSessionMapLoad(
-                map_load_state, loading, replay_mode ? std::string_view{} : announced.map_name,
+                map_load_state, loading, owes_no_load ? std::string_view{} : announced.map_name,
                 current_map_name, now_ns);
             if (!map_load_frame.draw_box) {
                 load_progress.reset();
@@ -1739,6 +1743,7 @@ int main(int argc, char** argv) {
                     if (!committed) {
                         std::printf("[session] failed to load server map '%s': %s\n",
                                     announced.map_name.c_str(), e.what());
+                        unbound::shell::noteMapLoadFailed(map_load_state);
                         load_progress.reset();
                         failed = true;
                     } else {
@@ -2091,6 +2096,12 @@ int main(int argc, char** argv) {
                         ui_w, ui_h)) {
                 next_panel_actions.highlight_pick = *pick;
             }
+        }
+        if (labels.large_scoreboard) {
+            unbound::app::drawLiveScoreboard(
+                unbound::ui::layoutLiveScoreboard(out.frame.overlays.scoreboard, view->match.mode,
+                                                  view->match.team_scores),
+                out.frame.overlays.spectators, false, shell.palette, ui_w, ui_h);
         }
 
         // The modal settings menu, drawn before the HUD so it always sits on top. A domain LOAD

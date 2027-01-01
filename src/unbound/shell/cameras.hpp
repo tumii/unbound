@@ -119,7 +119,7 @@ struct CameraCommandOutput {
 struct LookContext {
     AppMode app_mode = AppMode::k_playing;
     bool chat_input_open = false;
-    PanelFlags panels;  ///< settings and loadout screen
+    PanelFlags panels;  ///< settings, loadout screen and large scoreboard
     bool supports_mouselook = false;
     bool relative_mouse = false;  ///< relative mouse mode is applied
     float mouse_dx = 0.0F;        ///< relative mouse motion since the last read (px)
@@ -334,11 +334,11 @@ void followTutorialRespawn(CameraState& state, ui::TutorialView const& view);
 /// \brief The mouselook look after the frame's events; returns the relative mouse motion left for
 ///   the spectator camera.
 /// \detail In a mouselook view on a mouselook backend, not spectating, outside debug spectate or
-///   in it with the body route k_full (debugSpectateRoute), no settings, loadout screen or chat
-///   open and in play, the motion turns the heading (yaw -= dx * radians_per_pixel: positive dx,
-///   right, turns right) and the pitch (pitch -= dy * radians_per_pixel: negative dy, up, looks
-///   up), the pitch clamped for the view on screen, and is consumed. Otherwise the motion is
-///   returned untouched and the heading and pitch hold.
+///   in it with the body route k_full (debugSpectateRoute), no settings, loadout screen, large
+///   scoreboard or chat open and in play, the motion turns the heading (yaw -= dx *
+///   radians_per_pixel: positive dx, right, turns right) and the pitch (pitch -= dy *
+///   radians_per_pixel: negative dy, up, looks up), the pitch clamped for the view on screen, and
+///   is consumed. Otherwise the motion is returned untouched and the heading and pitch hold.
 [[nodiscard]] MouseDelta updateCameraLook(CameraState& state, LookContext const& context);
 
 /// \brief Flies the spectator camera to `agent_id` (a HUD row click), keeping the follow view

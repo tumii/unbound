@@ -25,6 +25,7 @@
 #include "src/unbound/app/drawn_ropes.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/match_hud_view.hpp"
+#include "src/unbound/app/match_summary_screen.hpp"
 #include "src/unbound/app/offscreen_renderer.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
@@ -61,6 +62,7 @@
 #include "src/unbound/ui/death_zoom.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
+#include "src/unbound/ui/live_scoreboard.hpp"
 #include "src/unbound/ui/poll_panel.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
@@ -910,7 +912,7 @@ int main(int argc, char** argv) {
             scene.mouse_y = static_cast<float>(script.height) * 0.5F;
         }
         if (script.scoreboard) {
-            scene.show_scoreboard = true;
+            scene.show_scoreboard = !script.scoreboard_large;
             scene.scoreboard =
                 unbound::tools::sceneScoreRows(script, world, match_state.shootout_lines);
             if (script.scoreboard_spectators.has_value()) {
@@ -1150,6 +1152,12 @@ int main(int argc, char** argv) {
                     unbound::app::drawPollPanel(*poll_panel, voice_rect, voice_style);
                 }
             }
+        }
+        if (script.scoreboard_large) {
+            unbound::app::drawLiveScoreboard(
+                unbound::ui::layoutLiveScoreboard(scene.scoreboard, match_state.mode,
+                                                  match_state.team_scores),
+                scene.spectators, scene.spectators_start_open, palette, ui_w, ui_h);
         }
         unbound::app::drawRopesFromLaunchers(&scene, map);
         renderer.drawFrame(scene, hud_state, palette);

@@ -253,7 +253,7 @@ cc_test(
     ],
 )
 
-# The Tab scoreboard's spectators group as text: label, lines of names, row count. Pure,
+# The scoreboards' spectators group as text: label, lines of names, row count. Pure,
 # header-only, ImGui-free; render/hud_common.cpp draws it.
 cc_library(
     name = "spectator_group",
@@ -302,6 +302,37 @@ cc_test(
     deps = [
         ":shootout_line",
         "//unbound/game:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure layout of the large scoreboard: the running match as the match-end table
+# (app/match_summary_screen draws it).
+cc_library(
+    name = "live_scoreboard",
+    srcs = ["live_scoreboard.cpp"],
+    hdrs = ["live_scoreboard.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":match_summary_layout",
+        "//src/unbound/render:api",
+        "//src/unbound/render:speed_unit",
+        "//unbound/game:game_mode",
+        "//unbound/game:player_role",
+        "//unbound/state:match_stats",
+    ],
+)
+
+cc_test(
+    name = "live_scoreboard_test",
+    srcs = ["live_scoreboard_test.cc"],
+    deps = [
+        ":live_scoreboard",
+        ":match_summary_layout",
+        "//src/unbound/render:api",
+        "//unbound/game:game_mode",
+        "//unbound/game:player_role",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -516,6 +547,7 @@ cc_test(
         "//unbound/kinematics:suit",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
+        "//unbound/state:match_counts",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

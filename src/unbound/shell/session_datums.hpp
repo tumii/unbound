@@ -237,7 +237,8 @@ struct LocalPlayerView {
     /// \detail Published by all three thread mains (SessionViewBuilder::setModeChanges): local and
     ///   host count the SetModeCommands they execute; a client counts how far
     ///   MatchStateData::mode_changes has advanced since the first k_match_state it received, in
-    ///   the match it shows (the delayed one while it watches delayed).
+    ///   the match it shows (the delayed one while it watches delayed); a host that restarts its
+    ///   count does not lower it (runClientThread, "Mode changes"). It never falls.
     std::uint32_t mode_changes = 0;
     /// \brief How many times the server gave the local player no body this session: a refused
     ///   non-reserve spawn request or a refused death respawn (no spawn on record, out of lives,

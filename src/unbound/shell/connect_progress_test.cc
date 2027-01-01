@@ -184,5 +184,31 @@ TEST(ConnectHintLinesTest, NoRefusalIgnoresServerVersion) {
     }
 }
 
+TEST(MapMissingTextTest, APathAndABareStemNameTheSameMap) {
+    std::string const expected = "cannot load the server's map \"ubd_drop\"";
+    EXPECT_EQ(mapMissingText("maps/ubd_drop.map.ubd"), expected);
+    EXPECT_EQ(mapMissingText("ubd_drop"), expected);
+}
+
+// k_map_missing: the client left by itself, so the title is the same connected or not, and the two
+// lines are the map's text and the quit line whatever the other fields hold.
+TEST(ConnectBoxTitleTest, MissingMapGivesItsTitleAndExactlyTwoLines) {
+    for (bool const connected : {false, true}) {
+        for (double const seconds : {0.0, 4.9, 5.0, 100.0}) {
+            ConnectProgress progress;
+            progress.refusal = ConnectRefusal::k_map_missing;
+            progress.missing_map = "maps/ubd_drop.map.ubd";
+            progress.connected = connected;
+            progress.seconds_waiting = seconds;
+            progress.hellos_sent = 9;
+            EXPECT_EQ(connectBoxTitle(progress, "h", 4242), "left h:4242");
+            std::vector<std::string> const lines = connectHintLines(progress, 4242);
+            ASSERT_EQ(lines.size(), 2U) << "connected=" << connected << " s=" << seconds;
+            EXPECT_EQ(lines[0], mapMissingText(progress.missing_map));
+            EXPECT_EQ(lines[1], "close the window to quit");
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

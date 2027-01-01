@@ -242,6 +242,11 @@ cc_library(
 )
 
 cc_library(
+    name = "match_counts",
+    hdrs = ["match_counts.hpp"],
+)
+
+cc_library(
     name = "match_stats",
     hdrs = ["match_stats.hpp"],
     deps = [

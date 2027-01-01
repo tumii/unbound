@@ -146,6 +146,7 @@ cc_library(
         "//unbound/state:explosion",
         "//unbound/state:flag",
         "//unbound/state:knowledge",
+        "//unbound/state:match_counts",
         "//unbound/state:match_stats",
         "//unbound/state:projectile",
         "//unbound/state:rubber_patch",

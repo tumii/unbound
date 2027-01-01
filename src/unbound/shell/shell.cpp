@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -26,6 +27,7 @@
 #include "src/unbound/shell/funnel.hpp"
 #include "src/unbound/shell/hud_weapon_keys.hpp"
 #include "src/unbound/shell/keys.hpp"
+#include "src/unbound/shell/large_scoreboard.hpp"
 #include "src/unbound/shell/loadout_notice.hpp"
 #include "src/unbound/shell/match_summary.hpp"
 #include "src/unbound/shell/mouse_mode.hpp"
@@ -245,8 +247,13 @@ class Frame {
         applyFunnelEffects();
         applyCameraEffects(beginCameraFrame(m_s.cameras, m_view, m_session, cameraContext(),
                                             m_s.request_ids, m_out.requests));
+        bool const summary_was_open = m_s.match_summary.open;
+        std::shared_ptr<MatchSummaryTag const> const last_shown = m_s.match_summary.shown;
         observeMatchSummaries(m_s.match_summary, m_view);
+        m_summary_arrived =
+            m_s.match_summary.open && (!summary_was_open || m_s.match_summary.shown != last_shown);
         m_panels.match_summary_focused = m_s.match_summary.focused;
+        m_panels.large_scoreboard_open = m_s.large_scoreboard.open;
     }
 
     /// \brief What the voice menu offers now: ui::voiceMenuAvailability of the live poll state,
@@ -479,6 +486,9 @@ class Frame {
                 } else if constexpr (std::is_same_v<T, CloseMatchSummary>) {
                     closeMatchSummary(m_s.match_summary);
                     m_panels.match_summary_focused = m_s.match_summary.focused;
+                } else if constexpr (std::is_same_v<T, ToggleLargeScoreboard>) {
+                    toggleLargeScoreboard(m_s.large_scoreboard, c.by_tab);
+                    m_panels.large_scoreboard_open = m_s.large_scoreboard.open;
                 } else if constexpr (std::is_same_v<T, ToggleSpectatorHud>) {
                     m_s.assembly.hud_hidden = !m_s.assembly.hud_hidden;
                 } else if constexpr (std::is_same_v<T, LeaveHighlight>) {
@@ -567,10 +577,27 @@ class Frame {
         }
     }
 
-    /// \brief After the events: the relative mouse, the look and fly, the controls, the HUD
-    ///   pointer, the funnel's view sync, the voice menu's close rule, the spectator cameras, the
-    ///   death frame and the listener.
+    /// \brief Closes the large scoreboard when this frame's state asks for it, and ends a spent Tab
+    ///   press (observeLargeScoreboard).
+    void closeLargeScoreboard() {
+        LargeScoreboardGates gates;
+        gates.tab_held = keyHeld(m_in.held_keys, k_key_tab);
+        gates.app_mode = m_s.screen.app_mode;
+        gates.settings_open = m_panels.settings_open;
+        gates.loadout_screen_open = m_panels.loadout_screen_open;
+        gates.tutorial_dialog_open = m_panels.tutorial_dialog_open;
+        gates.match_summary_focused = m_panels.match_summary_focused;
+        gates.highlight_active = m_view.highlight.active;
+        gates.summary_arrived = m_summary_arrived;
+        observeLargeScoreboard(m_s.large_scoreboard, gates);
+        m_panels.large_scoreboard_open = m_s.large_scoreboard.open;
+    }
+
+    /// \brief After the events: the large scoreboard's close rule, the relative mouse, the look and
+    ///   fly, the controls, the HUD pointer, the funnel's view sync, the voice menu's close rule,
+    ///   the spectator cameras, the death frame and the listener.
     void afterEvents() {
+        closeLargeScoreboard();
         CameraState const& cameras = m_s.cameras;
         bool const spectator_turns_view =
             cameras.spectator_camera.mode() == ui::SpectatorMode::k_free_fly ||
@@ -583,6 +610,7 @@ class Frame {
         owners.config_menu_open = m_panels.settings_open;
         owners.loadout_screen_open = m_panels.loadout_screen_open;
         owners.match_summary_focused = m_panels.match_summary_focused;
+        owners.large_scoreboard_open = m_panels.large_scoreboard_open;
         owners.chat_open = m_s.routing.chat_input_open;
         owners.tutorial_dialog_open = m_panels.tutorial_dialog_open;
         owners.fly_active = cameras.debug_spectate;
@@ -638,6 +666,7 @@ class Frame {
         look_context.chat_input_open = m_s.routing.chat_input_open;
         look_context.panels.settings_open = m_panels.settings_open;
         look_context.panels.loadout_screen_open = m_panels.loadout_screen_open;
+        look_context.panels.large_scoreboard_open = m_panels.large_scoreboard_open;
         look_context.supports_mouselook = m_in.supports_mouselook;
         look_context.relative_mouse = m_relative_mouse;
         look_context.mouse_dx = mode_switched ? 0.0F : m_in.mouse_dx;
@@ -656,6 +685,7 @@ class Frame {
         controls_context.panels.settings_open = m_panels.settings_open;
         controls_context.panels.loadout_screen_open = m_panels.loadout_screen_open;
         controls_context.panels.match_summary_focused = m_panels.match_summary_focused;
+        controls_context.panels.large_scoreboard_open = m_panels.large_scoreboard_open;
         controls_context.panels.tutorial_dialog_open = m_panels.tutorial_dialog_open;
         // ISSUE 26-09-07-19 Real view_yaw for bots and side-view players
         controls_context.side_view_yaw =
@@ -865,6 +895,8 @@ class Frame {
         context.weapon_keys = m_in.weapon_key_labels;
         context.key_labels = m_in.key_labels;
         context.chat_input_open = m_s.routing.chat_input_open;
+        context.large_scoreboard_open = m_s.large_scoreboard.open;
+        context.tab_spent = m_s.large_scoreboard.tab_spent;
         context.relative_mouse = m_relative_mouse;
         context.body_takes_fire = m_out.controls.input_live && liveBody(local_view);
         if (m_session.replay_mode && m_session.camera_track && m_out.requests.playback) {
@@ -996,7 +1028,8 @@ class Frame {
                 voiceGridKeyNames()[*ui::voiceGridIndex('W')]);
         }
         SummaryDrawGates summary_gates;
-        summary_gates.tab_held = keyHeld(m_in.held_keys, k_key_tab);
+        summary_gates.tab_held = m_s.large_scoreboard.open || (keyHeld(m_in.held_keys, k_key_tab) &&
+                                                               !m_s.large_scoreboard.tab_spent);
         summary_gates.settings_open = m_panels.settings_open;
         summary_gates.loadout_screen_open = m_panels.loadout_screen_open;
         summary_gates.chat_open = m_s.routing.chat_input_open;
@@ -1010,6 +1043,7 @@ class Frame {
         labels.highlights_allowed = !m_session.replay_mode && match.phase != MatchPhase::k_live;
         labels.rewind_first_tick = m_view.rewind_first_tick;
         labels.highlight_hint = m_view.highlight.active;
+        labels.large_scoreboard = m_s.large_scoreboard.open;
         labels.chat_own_team = cameras.spectating && !death.killcam_on && !death.death_cam_posed
                                    ? k_spectator_team
                                    : snapshot.spawn.team_id;
@@ -1026,6 +1060,7 @@ class Frame {
     app::TimeScale m_time_scale;
     bool m_spawn_button_shown = false;
     bool m_body_waiting = false;
+    bool m_summary_arrived = false;
     app::ScreenRect m_spawn_button_rect;
     bool m_loadout_rows_seeded = false;
     WheelNotches m_wheel;

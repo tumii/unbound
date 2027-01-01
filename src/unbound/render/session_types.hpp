@@ -17,6 +17,7 @@
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/match_counts.hpp"
 #include "unbound/state/match_stats.hpp"
 
 // The session/render seam's own small data leaves: what the session layer (//src/unbound/session)
@@ -44,17 +45,19 @@ struct PlayerScore {
     // recomputed by a renderer.
     std::int64_t score = 0;
     std::uint8_t team_id = 0;  // 0 = MERC; survives death, unlike the body's own
-    // The server's own scoreboard name for this row (GameServer::nameOf, ridden by ScoreEntryData
-    // on a networked client); empty when the source has none (local play's own builders, or a
-    // server that never named this row), in which case ui::scoreRowsFrom falls back to its
-    // roster/bot-naming chain. Trailing so every existing positional initializer still compiles.
+    // The server's own scoreboard name for this row (GameServer::nameOf, carried by
+    // ScoreEntryData); empty when the server never named this row, in which case
+    // ui::scoreRowsFrom falls back to its roster/bot-naming chain. Trailing so every existing
+    // positional initializer still compiles.
     std::string name;
-    // GameServer::isPresent for this row (ridden by ScoreEntryData::present); true by default so
+    // GameServer::isPresent for this row (carried by ScoreEntryData::present); true by default so
     // every existing positional initializer (which never sets it) still reads as present.
     bool present = true;
-    /// \brief The server's role for this row (GameServer::agentRole, k_flex for none; ridden by
-    ///   ScoreEntryData::role on a networked client). Read only in a mode with roles.
+    /// \brief The server's role for this row (GameServer::agentRole, k_flex for none; carried by
+    ///   ScoreEntryData::role). Read only in a mode with roles.
     PlayerRole role = PlayerRole::k_flex;
+    /// \brief The other counts of the match-end table (ScoreEntryData::counts).
+    MatchCounts counts;
 };
 
 /// \brief One chat line delivered to this client, published to the render thread's overlay.

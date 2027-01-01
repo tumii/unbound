@@ -35,7 +35,7 @@ Your agent file says which coder variant you are and what it adds to this contra
 - When the plan asserts a promise (a bound, a clearance, a reach) your change cannot keep, stop and report the measured numbers; do not weaken the assertion, turn it into a log line or widen a tolerance to make it pass.
 - Tests: you do not add new tests, not even a first one or a failing reproduction, and also not where a plan's step says "with tests"; the tester does, from your headers.
   You may change an existing test only to follow an API or behaviour change the plan or the brief asks for, keeping its intent; when a behaviour change forces you to rewrite or delete whole suites, do it and list them in your report under "Tests I rewrote or deleted" so the tester audits them against your headers.
-  Keep `tools/run_tests.sh` green.
+  Keep the unit stage (`bazel test //...`) green.
   The tester's path guard refuses `scripts/unused_deps_allow.txt` and helper headers under `src/unbound/testing/`; adding the lines its report lists under "Lines for the coder" is part of your job, not a scope change.
   When a test you retarget pinned an exact number that is not the documented contract (map coordinates, structure extents, tuning values), do not re-pin the new number: rewrite the assertion as the relation the design needs (exists, ordered, seated, above, inside), the same rule the tester follows.
 - Keep the tree buildable at every step: add the include, the BUILD dep and the declaration before the code that uses them.
@@ -58,21 +58,22 @@ Your agent file says which coder variant you are and what it adds to this contra
 
 ## Build
 
-`bazel build --config=quiet //...` and `tools/run_tests.sh --config=quiet` from the worktree root.
+`bazel build --config=quiet //...` and `bazel test --config=quiet //...` from the worktree root.
 A fresh worktree has its own output base, but every checkout shares one disk cache, so its first build normally takes seconds to a minute, not a cold build.
-Test one package while iterating (`bazel test --config=quiet //src/unbound/physics/...`); a package pattern skips the smoke tests (tagged `manual`), so run one you touched by its label. At a sequencing step you are about to commit, run `bazel build --config=quiet //... //:smoke` and `bazel test --config=quiet //...`; `tools/run_tests.sh --config=quiet` (unit stage, then `//:smoke`) runs once, before you report.
+Test one package while iterating (`bazel test --config=quiet //src/unbound/physics/...`); a package pattern skips the smoke tests (tagged `manual`), so run one you touched by its label. At a sequencing step you are about to commit, run `bazel build --config=quiet //... //:smoke` and `bazel test --config=quiet //...`; the last of these, on your head commit, is the run you report.
+Do not run `tools/run_tests.sh` or `//:smoke`, and never pass `--nocache_test_results`, unless your brief asks: smoke runs once at the end of a series or before a push, through the orchestrator. `//:smoke` is built, not run, so a broken smoke target shows at once.
 A change to a widely included header rebuilds and re-tests most of the tree: see how many targets depend on it (`bazel query 'rdeps(//..., <target>)' | wc -l`) before you touch it, and make that change in one commit of its own.
 A tool call is killed at its timeout (10 minutes).
 When a build or test call is killed or comes back slow, rerun it narrower (a package or a target), never the same whole-tree command again.
 
 Gates: before you report, run `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` (a new edge needs a rule line in `scripts/dependency_rules.txt` with a comment saying why) and `python3 scripts/check_docs_refs.py --check`.
-Judge every gate by its exit code (`; echo "exit $?"`), never by its last lines: `dependency-graph.sh` prints a FAIL line before trailing PASS lines, and `tools/run_tests.sh` stops after a red unit stage without running smoke.
+Judge every gate by its exit code (`; echo "exit $?"`), never by its last lines: `dependency-graph.sh` prints a FAIL line before trailing PASS lines.
 Report each gate with its exit code.
 
 ## Keeping the context small
 
 Everything a tool returns stays in your context for the rest of the run and is paid for again on every later turn, so keep what comes back to what you act on.
-- Always pass `--config=quiet` to `bazel` and `tools/run_tests.sh`; it prints errors, failing tests' logs and a terse summary, nothing per passing target.
+- Always pass `--config=quiet` to `bazel`; it prints errors, failing tests' logs and a terse summary, nothing per passing target.
 - Find before you read: `grep -n` or Grep for the symbol, then Read the file with `offset` and `limit` around it.
   Read a whole file only when you are about to edit large parts of it or it is short.
 - Output that can be long (a script that searches or sweeps parameters, a table, a dump, a log) goes to a file under `.handover/`, and you print only its size and the rows you need (`wc -l`, `head`, `grep`, `sort | head`).

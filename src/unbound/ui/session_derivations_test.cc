@@ -40,6 +40,7 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/match_counts.hpp"
 
 // session_derivations.hpp's own Doxygen: scoreRowsFrom's roster-wins/bot-naming-fallback/
 // spectator-drop/ordering rules, chatOverlayLinesFrom's sender colour/scope colour/spectator tag/
@@ -196,6 +197,20 @@ TEST(ScoreRowsFromTest, RowsAreOrderedByScoreDescending) {
     ASSERT_EQ(rows.size(), 2u);
     EXPECT_EQ(rows[0].score, 20);
     EXPECT_EQ(rows[1].score, 5);
+}
+
+TEST(ScoreRowsFromTest, RowsKeepTheirOwnMatchCountsWhenTheSortReversesThem) {
+    std::vector<PlayerScore> const stats = {
+        PlayerScore{.agent_id = 1, .score = 5, .counts = {1, 2, 3, 4, 5, 6, 7}},
+        PlayerScore{.agent_id = 2, .score = 20, .counts = {70, 60, 50, 40, 30, 20, 10}},
+    };
+
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {}, ModeKind::k_tdm);
+
+    ASSERT_EQ(rows.size(), 2u);
+    ASSERT_EQ(rows[0].score, 20) << "test setup: the sort reverses the rows";
+    EXPECT_TRUE(rows[0].counts == stats[1].counts);
+    EXPECT_TRUE(rows[1].counts == stats[0].counts);
 }
 
 TEST(ScoreRowsFromTest, SpectatorRowsAreDropped) {

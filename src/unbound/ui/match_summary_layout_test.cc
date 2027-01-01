@@ -88,6 +88,21 @@ TEST(MatchSummaryLayoutCacheTest, ClearLaysTheSameSummaryOutAgain) {
     EXPECT_EQ(cache.layoutFor(summary, render::SpeedUnit::k_ms).title, title);
 }
 
+// ---- layoutMatchSummary: any number of rows ----
+
+TEST(MatchSummaryLayoutTest, MoreRowsThanAFullServerAreAllLaidOut) {
+    std::vector<SummaryRow> rows;
+    for (int i = 0; i < 150; ++i) {
+        rows.push_back(
+            makeRow(static_cast<std::uint64_t>(i), "p", static_cast<std::uint8_t>(1 + i % 2)));
+    }
+    MatchSummaryLayout const layout =
+        layoutMatchSummary(tdmSummary(std::move(rows)), render::SpeedUnit::k_kmh);
+    ASSERT_EQ(layout.blocks.size(), 2U);
+    EXPECT_EQ(layout.blocks[0].players.size(), 75U);
+    EXPECT_EQ(layout.blocks[1].players.size(), 75U);
+}
+
 // ---- summaryColumns / summaryHeader ----
 
 TEST(MatchSummaryLayoutTest, CtfColumnsAreTheFlagList) {

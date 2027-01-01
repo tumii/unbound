@@ -20,8 +20,9 @@
 #include "unbound/state/spectator_list.hpp"
 
 // The backend-agnostic ImGui HUD overlays: the hit-confirmation marker and the
-// Tab scoreboard (foreground, over every window), the screen-space
-// spawn-selection ring and drag arrow (background, world-anchored marks). No
+// Tab scoreboard (foreground, over every window), the spectators group both
+// scoreboards draw, the screen-space spawn-selection ring and drag arrow
+// (background, world-anchored marks). No
 // camera, no GPU, no render3d -- pure ImGui over view data -- so BOTH the 2D
 // and 3D backends draw them without either pulling the other's package.
 namespace unbound::render {
@@ -74,6 +75,24 @@ void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Co
 void drawSpawnDragArrow(float origin_x, float origin_y, float cursor_x, float cursor_y,
                         float marker_radius_px);
 
+/// \brief Whether the spectators group is open, on every board alike: as setSpectatorGroupOpen
+///   last left it in this ImGui context, `start_open` before the first call of either.
+/// \detail The first call keeps its `start_open` as the state: a later `start_open` is ignored.
+/// \pre An ImGui frame is open and the caller has begun no window.
+[[nodiscard]] bool spectatorGroupOpen(bool start_open);
+
+/// \brief Opens or closes the spectators group on every board.
+/// \pre As spectatorGroupOpen.
+void setSpectatorGroupOpen(bool open);
+
+/// \brief Draws the framed spectators group at the current window's cursor: the label, and under
+///   it the names while `open`. Returns whether the label took a left click this frame.
+/// \detail Text: ui::spectatorGroupLabel and ui::spectatorGroupLines, the "+N more" cell in the
+///   grey of the scoreboard's own. Every text keeps k_scoreboard_spectator_padding_x_px from the
+///   frame's sides. Does not change the open state itself.
+/// \pre A window is open; list.total > 0; list.names.size() <= list.total.
+[[nodiscard]] bool drawSpectatorGroup(SpectatorList const& list, bool open);
+
 /// \brief The spectators group of the Tab scoreboard as this frame wants it.
 /// \pre `list` refers to an object that outlives the drawScoreboard call it is passed to, and
 ///   list.names.size() <= list.total.
@@ -82,7 +101,7 @@ struct ScoreboardSpectators {
     SpectatorList const& list;
     /// The board takes mouse input, so a click on the label flips the group.
     bool clickable = false;
-    /// Whether the group is open the first time the run draws the board; ignored afterwards.
+    /// The group's first value in a run (spectatorGroupOpen); ignored afterwards.
     bool start_open = false;
 };
 
@@ -109,9 +128,10 @@ struct ScoreboardSpectators {
 ///   room it reserved. Its height comes off the
 ///   rows the blocks may take. A left click on the label flips it, only while
 ///   `spectators.clickable`; without that the window takes no mouse input at all. Open or closed is
-///   kept for the run, across hiding the board; `start_open` is its first value.
-/// \pre An ImGui frame is open; spectators.list.names.size() <= spectators.list.total;
-///   spectators.list outlives the call.
+///   one state for every board (spectatorGroupOpen), kept for the run; `start_open` is its first
+///   value.
+/// \pre An ImGui frame is open and the caller has begun no window;
+///   spectators.list.names.size() <= spectators.list.total; spectators.list outlives the call.
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, ScoreboardSpectators spectators,
                     unbound::ModeKind mode, ColorPalette const& palette, int window_width,
                     int window_height);

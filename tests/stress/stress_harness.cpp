@@ -561,6 +561,7 @@ int main(int argc, char** argv) {
     std::printf("[harness] stopping clients...\n");
     for (auto& t : threads) t.join();
 
+    // ISSUE 26-12-31-00 The server's cost on a Raspberry Pi 5 is not measured
     double const avg_tick_ms = total_tick_ms / tick_count;
     std::printf("\n=== SUMMARY ===\n");
     std::printf("Duration: %d s (%d ticks)\n", args.duration_s, tick_count);

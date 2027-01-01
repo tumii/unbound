@@ -471,7 +471,8 @@ MouseDelta updateCameraLook(CameraState& state, LookContext const& context) {
     bool const body_turns = !route.has_value() || *route == app::BodyInputRoute::k_full;
     if (context.supports_mouselook && state.view_mode != ViewMode::k_side && !state.spectating &&
         body_turns && !context.panels.settings_open && !context.panels.loadout_screen_open &&
-        !context.chat_input_open && context.app_mode == AppMode::k_playing) {
+        !context.panels.large_scoreboard_open && !context.chat_input_open &&
+        context.app_mode == AppMode::k_playing) {
         state.look_heading_yaw -= delta.dx * context.radians_per_pixel;
         state.look_view_pitch -= delta.dy * context.radians_per_pixel;
         state.look_view_pitch =

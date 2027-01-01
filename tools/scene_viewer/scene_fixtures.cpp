@@ -13,6 +13,8 @@
 #include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
+#include "unbound/state/match_counts.hpp"
 
 namespace unbound::tools {
 
@@ -103,6 +105,29 @@ MatchViewState sceneMatchView(SceneScript const& script, WorldState const& world
     return match;
 }
 
+namespace {
+
+/// \brief Gives `row` the wide numbers of the large scoreboard's scenes, in `mode`.
+void widenScoreRow(ScoreRow* row, ModeKind mode) {
+    row->kills = 188;
+    row->deaths = 176;
+    row->damage_dealt = 288'888;
+    row->damage_taken = 266'666;
+    row->captures = 28;
+    row->returns = 148;
+    row->score += 1'288'000;
+    row->counts = MatchCounts{.midairs = 128,
+                              .assists = 166,
+                              .capture_assists = 26,
+                              .grabs = 138,
+                              .carrier_kills = 108,
+                              .carrier_assists = 118,
+                              .spotted_carriers = 158};
+    if (modeHasRoles(mode)) row->role = PlayerRole::k_on_flag;
+}
+
+}  // namespace
+
 std::vector<ScoreRow> sceneScoreRows(
     SceneScript const& script, WorldState const& world,
     std::array<std::vector<std::uint64_t>, k_max_teams + 1> const& shootout_lines) {
@@ -120,10 +145,13 @@ std::vector<ScoreRow> sceneScoreRows(
     }
     for (std::uint8_t const team : teams) {
         ScoreRow row;
-        row.name = "left_the_match";
+        row.name = script.scoreboard_large ? "Departed_With_A_Long_Name_000001" : "left_the_match";
         row.team_id = team;
         row.present = false;
         rows.push_back(std::move(row));
+    }
+    if (script.scoreboard_large) {
+        for (ScoreRow& row : rows) widenScoreRow(&row, script.match_mode);
     }
     return rows;
 }

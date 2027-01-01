@@ -50,8 +50,11 @@ They block the ordinary ways of doing the wrong thing and tell the agent why; th
    Your uncommitted changes on `main` do not stop a merge as long as it touches none of your files; if it touches one, it waits.
    When another branch landed after this branch's base, it first merges `main` into the coder's worktree and runs the suite there, since two branches that each passed can still break `main` together.
    It judges every gate by its exit code, not by its last lines.
-   It merges with `--no-ff`, runs `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check` on `main` (`tools/merge_gate.sh` runs all four and prints one line each), updates the knowledge docs, removes the worktree and branch, and reports what landed and what to playtest.
-   Tests run in two stages. The unit stage is `bazel test //...`, run at every coder step. The smoke stage is `//:smoke`: wall-time probes, and every test that has timed out in a full run at its size or whose full-run wall time exceeds half its timeout. Those tests are tagged `manual` and `smoke`, and every test tagged `smoke` is listed in the suite. `tools/run_tests.sh` runs both stages and is run once before a plan's merge: by the coder and the tester before they report, by the reviewer, and as the merge gate on `main`.
+   It merges with `--no-ff`, runs the unit stage (below), `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check` on `main`, updates the knowledge docs, removes the worktree and branch, and reports what landed and what to playtest.
+   Tests run in two stages. The unit stage is `bazel test //...`, run at every coder step. The smoke stage is `//:smoke`: wall-time probes, and every test that has timed out in a full run at its size or whose full-run wall time exceeds half its timeout. Those tests are tagged `manual` and `smoke`, and every test tagged `smoke` is listed in the suite. `tools/run_tests.sh` runs both stages.
+   **Per plan, on `main` and on a feature branch alike, only the unit stage runs**: `bazel test --config=quiet //...` with cached results, by the coder and the tester before they report, by the reviewer, and by the orchestrator at the merge; plus `tools/shaders/recompile.sh --check` when a shader changed, and by label each smoke test the plan adds or changes.
+   **Smoke runs once, at the end of a series or before a push**, whichever comes first, as part of the full merge gate (`tools/merge_gate.sh --config=quiet`, all four gates, one line each). A single plan that belongs to no series waits for the next push. The orchestrator names in its report which merges no smoke run has covered yet.
+   **Uncached runs** (`--nocache_test_results`) belong in the full merge gate, or where there is a stated reason to expect trouble (a suspected flake, a claim that a test fails on `main` too), never in ordinary work or a small fix.
    It never rewrites history: no rebase, amend, reset or force anywhere; a bad merge is reverted with a new commit.
 5. You playtest on `main` whenever you like; the agents never touch `main`'s working tree except for that merge.
   Report findings to the orchestrator in chat, by `PLAYTEST.md` step ID (`P-<AREA>-<NN>`) where one exists.
@@ -100,7 +103,7 @@ Merging `main` into the branch during the series is allowed unless the runway fo
 
 **Smoke deferred.** A feature branch carries a `.smoke-deferred` file in its root from its first commit; while it is there, `tools/run_tests.sh` runs the SPIR-V check and the unit stage and skips `//:smoke` with a note.
 Coders and testers still run the smoke tests they add or change by label.
-The full suite with smoke runs once, at the branch end, preferably in the cloud (below).
+The full suite with smoke runs once, at the branch end, preferably in the cloud (below); the rule on uncached runs is the same as on `main` ("Lifecycle of one feature", step 4).
 On `main` the file fails `tools/run_tests.sh`, so it cannot be merged by mistake.
 
 **Branch end.** When every piece of the runway is done, in this order, on the branch:

@@ -7,11 +7,12 @@ Code comments and knowledge docs describe the project as it is, never its histor
 
 ```sh
 bazel build //...          # both binaries, all maps
-tools/run_tests.sh         # the safety net: bazel test //..., then //:smoke
+bazel test --config=quiet //...   # the unit stage, cached: the check for every plan and fix
+tools/run_tests.sh         # unit stage, then //:smoke: only at the end of a series or before a push
 python3 scripts/unused_deps.py --check   # unused first-party deps (part of the merge gate)
 scripts/dependency-graph.sh --check      # every first-party edge allowed by scripts/dependency_rules.txt (part of the merge gate)
 python3 scripts/check_docs_refs.py --check   # no history in code or knowledge docs (part of the merge gate); --orphans lists issues no code links to
-tools/merge_gate.sh --config=quiet       # all four gates above in one run, one PASS/FAIL line each
+tools/merge_gate.sh --config=quiet       # run_tests.sh and the three checks in one run, one PASS/FAIL line each: end of a series or before a push
 ./play                     # client; --host / --connect IP / --serve / --configure
 ```
 

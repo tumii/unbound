@@ -257,7 +257,18 @@ bool GameHost::playerPlaceRefused(Joiner const& joiner) const {
     return places > 0 && !holdsPlayerPlace(joiner) && heldPlayerPlaces() >= places;
 }
 
+bool GameHost::spectatesOutsideLadder(std::uint64_t agent_id) const {
+    return m_server.teamOf(agent_id) == k_spectator_team && !m_server.isQueueEntrant(agent_id);
+}
+
+void GameHost::dropMarker(std::optional<SpawnMarkerData>& marker) {
+    if (!marker) return;
+    marker.reset();
+    m_spawn_markers_dirty = true;
+}
+
 void GameHost::refusePlayerPlace(Joiner& joiner) {
+    dropMarker(joiner.spawn_marker);
     joiner.pending_team.reset();
     joiner.pending_role = PlayerRole::k_flex;
     joiner.spectate_requested = true;
@@ -1291,6 +1302,9 @@ bool GameHost::forceSpectate(std::uint64_t agent_id) {
     bool const is_local_ego = agent_id == k_ego_agent_id && m_local_player_is_playing;
     if (joiner == nullptr && !is_local_ego) return false;
     m_server.assignSpectator(agent_id);
+    if (spectatesOutsideLadder(agent_id)) {
+        dropMarker(joiner != nullptr ? joiner->spawn_marker : m_local_spawn_marker);
+    }
     if (joiner != nullptr) {
         sendTeamAssigned(*joiner, TeamAssignedData{k_spectator_team, true});
     }
@@ -1447,6 +1461,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     // The wire/browser file form "maps/<stem>.map.ubd", built from the bare catalogue stem this
     // function takes; ServeSettings::map_name has the same shape because callers wrap the config's
     // map_path (by default a bare stem) in mapFilePath.
+    // ISSUE 27-01-01-05 a map served from outside maps/ gets another name at every rebuild
     m_server_info_base.map_name = mapFilePath(map_name);
     for (Joiner& joiner : m_joiners) {
         if (joiner.agent_id) m_server.setAuthored(*joiner.agent_id);
@@ -1543,10 +1558,12 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
         selectSpawn(m_server.map(), m_server.teamOf(k_ego_agent_id), m_server.zoneOwners(), x_mm,
                     y_mm, reservationsExcept(k_ego_agent_id), m_reservation_mm,
                     m_server.state().rules.constraint.plane);
-    m_local_spawn_marker = SpawnMarkerData{static_cast<std::int64_t>(point.x_mm),
-                                           static_cast<std::int64_t>(point.y_mm), dir_x_milli,
-                                           dir_y_milli, spawn.spawn.suit_type};
-    m_spawn_markers_dirty = true;
+    if (!spectatesOutsideLadder(k_ego_agent_id)) {
+        m_local_spawn_marker = SpawnMarkerData{static_cast<std::int64_t>(point.x_mm),
+                                               static_cast<std::int64_t>(point.y_mm), dir_x_milli,
+                                               dir_y_milli, spawn.spawn.suit_type};
+        m_spawn_markers_dirty = true;
+    }
     if (reserve_only) return;
     if (point.x_mm != x_mm || point.y_mm != y_mm) {
         bool const hold_until_release = spawn.spawn.hold_until_release;
@@ -1574,6 +1591,7 @@ bool GameHost::requestLocalSpectate() {
         return false;
     }
     m_server.assignSpectator(k_ego_agent_id);
+    if (spectatesOutsideLadder(k_ego_agent_id)) dropMarker(m_local_spawn_marker);
     return true;
 }
 
@@ -1985,11 +2003,16 @@ std::optional<GameHost::PlacedRequest> GameHost::placeSpawnRequest(
                     static_cast<double>(request.y_mm), reservationsExcept(joiner.agent_id),
                     m_reservation_mm, m_server.state().rules.constraint.plane);
     // This message IS the reservation announcement: record it regardless of reserve_only, and
-    // broadcast the updated set.
-    joiner.spawn_marker = SpawnMarkerData{
-        static_cast<std::int64_t>(point.x_mm), static_cast<std::int64_t>(point.y_mm),
-        request.dir_x_milli, request.dir_y_milli, request.loadout.suit};
-    m_spawn_markers_dirty = true;
+    // broadcast the updated set. A spectator that waits on no ladder announces none.
+    // ISSUE 27-01-01-01 a spectating joiner's spawn refused for its suit still reserves a spot
+    bool const spectating = joiner.agent_id ? spectatesOutsideLadder(*joiner.agent_id)
+                                            : joiner.spectate_requested && request.reserve_only;
+    if (!spectating) {
+        joiner.spawn_marker = SpawnMarkerData{
+            static_cast<std::int64_t>(point.x_mm), static_cast<std::int64_t>(point.y_mm),
+            request.dir_x_milli, request.dir_y_milli, request.loadout.suit};
+        m_spawn_markers_dirty = true;
+    }
     return PlacedRequest{point, team};
 }
 
@@ -2135,11 +2158,13 @@ void GameHost::applyTeamRequest(Joiner& joiner, TeamRequestData const& request) 
                                   : std::optional<std::uint8_t>{request.team_id};
         joiner.pending_role =
             request.kind == TeamRequestKind::k_spectate ? PlayerRole::k_flex : request.role;
+        if (request.kind == TeamRequestKind::k_spectate) dropMarker(joiner.spawn_marker);
     } else if (request.kind == TeamRequestKind::k_spectate &&
                m_server.isDuelist(*joiner.agent_id)) {
         std::ignore = requestForfeit(*joiner.agent_id);
     } else if (request.kind == TeamRequestKind::k_spectate) {
         m_server.assignSpectator(*joiner.agent_id);
+        if (spectatesOutsideLadder(*joiner.agent_id)) dropMarker(joiner.spawn_marker);
     } else {
         bool const on_team = m_server.assignTeam(*joiner.agent_id, request.team_id) ||
                              m_server.teamOf(*joiner.agent_id) == request.team_id;

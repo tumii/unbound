@@ -70,7 +70,8 @@ struct ChatOverlayLine {
 ///   is `PlayerScore::present`; `ScoreRow::line_position` is
 ///   shootoutLinePosition(shootout_lines, the row's team_id, the row's agent_id), 0 for a row
 ///   not in its team's line (and for every row when the lines are empty); `ScoreRow::role` is the
-///   row's PlayerScore::role when modeHasRoles(mode), else nullopt.
+///   row's PlayerScore::role when modeHasRoles(mode), else nullopt; `ScoreRow::counts` is
+///   `PlayerScore::counts`.
 [[nodiscard]] std::vector<ScoreRow> scoreRowsFrom(
     std::vector<PlayerScore> const& stats, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
