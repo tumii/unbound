@@ -291,7 +291,7 @@ class DelayedSpoolTest : public ::testing::Test {
 
     SessionView publish(std::int64_t wall_ns = 0,
                         std::optional<PlaybackCommand> const& command = std::nullopt,
-                        std::uint32_t baseline = 0) {
+                        std::int64_t baseline = 0) {
         m_spool.publish(m_live.current(), command, baseline, at(wall_ns), k_now, &m_out, &m_sounds,
                         &m_scenes);
         return m_out.read();
@@ -300,7 +300,7 @@ class DelayedSpoolTest : public ::testing::Test {
         return {++m_request, kind, value_ns};
     }
     // Plays until the head has reached the newest world.
-    SessionView playToEnd(std::uint32_t baseline = 0) {
+    SessionView playToEnd(std::int64_t baseline = 0) {
         SessionView view = publish(k_batch_ns, std::nullopt, baseline);
         for (int i = 0; i < 100; ++i) view = publish(k_batch_ns, std::nullopt, baseline);
         return view;
@@ -710,7 +710,7 @@ TEST_F(DelayedSpoolTest, ModeChangesFollowTheStreamAndNeverFall) {
     feedCount(9);
     feedNext({message(0, matchState(9))});
     feedCount(9);
-    std::uint32_t const baseline = 3;
+    std::int64_t const baseline = 3;
     EXPECT_EQ(publish(0, std::nullopt, baseline).local.mode_changes, 4u)
         << "the live count on the first publish, above the stream's 2";
     m_live.setModeChanges(0);
@@ -727,6 +727,24 @@ TEST_F(DelayedSpoolTest, ModeChangesFollowTheStreamAndNeverFall) {
     feedNext({message(0, matchState(5))});
     EXPECT_EQ(publish(0, std::nullopt, baseline).local.mode_changes, 2u)
         << "a reset counts from the live view and the stream again";
+}
+
+// The stream is a restarted host's, which counts from 0 again.
+TEST_F(DelayedSpoolTest, ABaselineBelowZeroAddsTheChangesOfTheHostBefore) {
+    std::int64_t const baseline = -2;
+    m_live.setModeChanges(2);
+    feedNext({message(0, matchState(0))});
+    feedCount(9);
+    feedNext({message(0, matchState(1))});
+    feedCount(9);
+    EXPECT_EQ(publish(0, std::nullopt, baseline).local.mode_changes, 2u);
+    EXPECT_EQ(playToEnd(baseline).local.mode_changes, 3u);
+    SessionView const rewound =
+        publish(0, command(PlaybackCommandKind::k_jump_to, timeOf(2)), baseline);
+    ASSERT_FALSE(rewound.replay_playback.at_live);
+    EXPECT_EQ(rewound.local.mode_changes, 3u) << "a rewind before the change takes nothing back";
+    EXPECT_EQ(publish(0, std::nullopt, /*baseline=*/0).local.mode_changes, 3u)
+        << "nor does a higher baseline";
 }
 
 // --- the memory bound ----------------------------------------------------------------------------
