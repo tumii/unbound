@@ -101,9 +101,9 @@ std::vector<PlacedSphere> detectionSpheres(WorldState const& world, KnowledgeSid
     std::vector<PlacedSphere> spheres;
     if (side.team_id != 0) {
         for (FlagState const& flag : world.flags) {
-            if (flag.spawn.team_id == side.team_id) {
-                spheres.push_back({k_flag_stand_detection, toMm(flag.spawn.stand)});
-            }
+            if (flagTeam(flag) != side.team_id) continue;
+            spheres.push_back({isZoneFlag(flag) ? k_zone_stand_detection : k_flag_stand_detection,
+                               toMm(flag.spawn.stand)});
         }
     }
     for (PlayerState const& agent : world.agents) {
