@@ -38,7 +38,8 @@ namespace unbound {
 ///   after an M-while-alive re-pick spawns the ego at the LATEST pick, never a stale pre-re-pick
 ///   one. Unlike `GameHost::respawnLocal`'s own `m_local_last_spawn_request` and a joiner's
 ///   `Joiner::last_spawn_request` (`game_host.cpp`'s `k_spawn_request` handler), which a request
-///   for a lost spot (spawnSpotLost) clears, it keeps such a pick. The body handed to
+///   for a lost spot (spawnSpotLost) clears, it keeps such a pick, and a promotion does not replay
+///   it while its spot is lost (pickStillUsable, session/session_agent.hpp). The body handed to
 ///   `GameHost::respawnLocal` carries `RespawnRequest::hold_until_release`; the
 ///   remembered promotion state does not. Every loop iteration publishes
 ///   `GameHost::localRespawnRefusals()` as `LocalPlayerView::respawn_refusals`

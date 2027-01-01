@@ -78,7 +78,9 @@ namespace unbound {
 ///     the request is forgotten, the line posted and one refusal counted.
 ///   A taken RespawnRequest (no tutorial, no spectator, not reserve_only) whose point is
 ///   spawnSpotLost is not served: the remembered request is forgotten, the line posted and one
-///   refusal counted; the ego's body and the state a duel promotion replays stay as they are.
+///   refusal counted; the ego's body and the state a duel promotion replays stay as they are. A
+///   promotion replays that state only while pickStillUsable (session/session_agent.hpp) holds for
+///   its point; else the ego picks on the spawn screen.
 ///   With the request forgotten, the next death counts a refusal with no line, like a death before
 ///   any request, and a round end is skipped.
 ///   Round-end respawn: right after the death respawn of the same tick, when

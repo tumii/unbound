@@ -1549,7 +1549,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // promotion replaying it (below) must use the player's LATEST pick. Unlike
             // GameHost::respawnLocal's own m_local_last_spawn_request and a joiner's
             // Joiner::last_spawn_request, which a request for a lost spot (spawnSpotLost) clears,
-            // this keeps such a pick.
+            // this keeps such a pick, and a promotion does not replay it (pickStillUsable).
             if (std::optional<RespawnRequest> const respawn = respawn_cursor.take(respawn_buffer)) {
                 bool const clamped = !announced_constraint || announced_constraint->clamped();
                 SpawnRequestData const request = spawnRequestFor(*respawn, clamped);
@@ -1573,9 +1573,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             if (announced_match_state) {
                 bool const has_body = joiner_link.local_id != k_unspawned_agent_id &&
                                       worldHasAgent(client->state(), joiner_link.local_id);
-                if (spawn_intent.poll(duelSpawnState(*announced_match_state, session_team, has_body,
-                                                     last_spawn_request.has_value()),
-                                      nowNs())) {
+                bool const pick_usable =
+                    last_spawn_request &&
+                    pickStillUsable(*active_map, *announced_match_state, session_team,
+                                    static_cast<double>(last_spawn_request->x_mm),
+                                    static_cast<double>(last_spawn_request->y_mm));
+                if (spawn_intent.poll(
+                        duelSpawnState(*announced_match_state, session_team, has_body, pick_usable),
+                        nowNs())) {
                     reliable.send(encodeSpawnRequest(*last_spawn_request));
                     spawn_retry.clear();
                 }

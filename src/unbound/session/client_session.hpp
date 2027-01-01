@@ -84,7 +84,9 @@ namespace unbound {
 ///   M-while-alive re-pick replays the LATEST pick, never a stale pre-re-pick one. Unlike
 ///   `GameHost::respawnLocal`'s `m_local_last_spawn_request` and a joiner's
 ///   `Joiner::last_spawn_request`, which a request for a lost spot (spawnSpotLost) clears, it
-///   keeps such a pick. The replayed request never asks for `hold_until_release`.
+///   keeps such a pick, and a promotion does not replay it while its spot is lost
+///   (pickStillUsable, session/session_agent.hpp, over the last k_match_state). The replayed
+///   request never asks for `hold_until_release`.
 ///   A non-reserve k_spawn_request arms the spawn retry (session/spawn_retry.hpp), which re-sends
 ///   it while no k_welcome answered it; a death sends no k_spawn_request (the host answers it on
 ///   its own). A k_respawn_refused is decoded (its reason is not published), adds one to the

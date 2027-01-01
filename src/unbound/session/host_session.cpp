@@ -293,7 +293,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             // re-pick must not spawn the entrant at the stale pre-re-pick spot. Unlike
             // GameHost::respawnLocal's own m_local_last_spawn_request and a joiner's
             // Joiner::last_spawn_request, which a request for a lost spot (spawnSpotLost) clears,
-            // this keeps such a pick.
+            // this keeps such a pick, and a promotion does not replay it (pickStillUsable).
             last_spawn_state = respawn->initial_state;  // what a promotion respawns us at
             last_spawn_direction = respawn->direction;
             // Reset the host's own ego in place (respawn.initial_state is already
@@ -484,9 +484,15 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         std::uint8_t const local_team = host.localTeam();
         session_view.setMatch(makeMatchView(match_state, toNanos(host.state().tick), k_ego_agent_id,
                                             local_team, match_event_ring));
+        bool const pick_usable =
+            last_spawn_state &&
+            pickStillUsable(
+                *active_map, match_state, local_team,
+                static_cast<double>(toMillimeters(last_spawn_state->live.body.position.x)),
+                static_cast<double>(toMillimeters(last_spawn_state->live.body.position.y)));
         if (spawn_intent.poll(
                 duelSpawnState(match_state, local_team, worldHasAgent(host.state(), k_ego_agent_id),
-                               last_spawn_state.has_value()),
+                               pick_usable),
                 host_now_ns)) {
             host.respawnLocal(*last_spawn_state, last_spawn_direction, /*reserve_only=*/false);
         }

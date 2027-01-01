@@ -3,7 +3,9 @@
 #include "src/unbound/session/session_agent.hpp"
 
 #include <algorithm>
+#include <span>
 
+#include "src/unbound/rules/spawn_select.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/round_roster.hpp"
@@ -24,6 +26,14 @@ Color identityColor(int red, int green, int blue) {
 bool worldHasAgent(WorldState const& world, std::uint64_t agent_id) {
     return std::any_of(world.agents.begin(), world.agents.end(),
                        [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
+}
+
+bool pickStillUsable(GameMap const& map, MatchStateData const& state, std::uint8_t local_team,
+                     double x_mm, double y_mm) {
+    std::span<std::uint8_t const> const owners = state.zone_owners.size() == map.zones.size()
+                                                     ? std::span(state.zone_owners)
+                                                     : std::span<std::uint8_t const>{};
+    return !spawnSpotLost(map, local_team, owners, x_mm, y_mm);
 }
 
 ui::DuelSpawnState duelSpawnState(MatchStateData const& state, std::uint8_t local_team,

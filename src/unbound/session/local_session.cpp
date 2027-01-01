@@ -902,12 +902,19 @@ void runPhysicsThread(
                                             k_ego_agent_id, session_team, match_event_ring));
         // Promoted into a duelist slot with no body: ask for one, or warmup
         // waits for a duelist that never arrives. Only ever a replay of a
-        // funnel-confirmed spawn (wantsPromotionSpawn requires
-        // has_confirmed_spawn), so last_spawn_state is guaranteed set here.
-        if (spawn_intent.poll(duelSpawnState(match_state, session_team,
-                                             worldHasAgent(server.state(), k_ego_agent_id),
-                                             last_spawn_state.has_value()),
-                              sound_now_ns)) {
+        // funnel-confirmed spawn whose spot is not lost (wantsPromotionSpawn
+        // requires has_confirmed_spawn), so last_spawn_state is guaranteed set
+        // inside.
+        bool const pick_usable =
+            last_spawn_state &&
+            pickStillUsable(
+                server.map(), match_state, session_team,
+                static_cast<double>(toMillimeters(last_spawn_state->live.body.position.x)),
+                static_cast<double>(toMillimeters(last_spawn_state->live.body.position.y)));
+        if (spawn_intent.poll(
+                duelSpawnState(match_state, session_team,
+                               worldHasAgent(server.state(), k_ego_agent_id), pick_usable),
+                sound_now_ns)) {
             server.resetAgent(k_ego_agent_id, *last_spawn_state);
         }
         // The server itself is always authoritative truth for this thread (even
