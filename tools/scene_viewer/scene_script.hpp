@@ -630,12 +630,20 @@ struct SceneScript {
     /// "back in 42 s" (with `--match`) and the 3D marker shows RETURN for a team-1 ego
     /// (`flagHighlights` rule (b): the viewer's own off-stand flag). No effect without `--flags`.
     bool flag_dropped = false;
-    /// `--flag-ahead <mm>`: seeds one team-2 `k_home` flag on a stand this many mm straight ahead
+    /// `--flag-ahead <mm>`: seeds one team-2 `k_home` flag (with `--zone-owner` zone 0's flag
+    /// instead, see `zone_owner`) on a stand this many mm straight ahead
     /// of the ego's spawn (its default +x facing, view_yaw 0), the ego not carrying it -- an ego of
     /// another team reaches for it from `k_flag_reach_lead_mm` (horizontal) outside the grab
     /// radius and grabs it within the grab radius.
     /// Independent of `--flags`. `nullopt` (the default) seeds nothing.
     std::optional<double> flag_ahead_mm;
+    /// `--zone-owner <0..4>`: stages the map's zone 0 as owned by this team (0 = nobody). The
+    /// map-select screen's zones then draw by these owners (every other zone keeps its authored
+    /// one), and the `--flag-ahead` flag becomes zone 0's flag: team 0, zone index 0, this owner.
+    /// Any other value is the parse error `"invalid --zone-owner '<v>'"`. `nullopt` (absent flag):
+    /// authored owners, and `--flag-ahead` seeds its team-2 flag. On a map without zones only the
+    /// flag changes.
+    std::optional<int> zone_owner;
     /// `--structure`: see SceneStructureSpec.
     std::vector<SceneStructureSpec> structures;
     /// `--box <mm>`: scene_viewer.cpp seeds one 2m-cube map structure directly ahead of the spawn
@@ -878,7 +886,8 @@ struct SceneScript {
 ///   `SceneScript::death_debris`), `--glow-percent N` (see `SceneScript::glow_percent`),
 ///   `--tilt-percent N` (see `SceneScript::tilt_percent`), `--third-port <1|2|3>` (see
 ///   `SceneScript::third_port`), `--flag-ahead <mm>` (a positive number, else `"invalid
-///   --flag-ahead '<v>'"`), `--verify-determinism`, `--predict <i>`, `--laser` (no value),
+///   --flag-ahead '<v>'"`), `--zone-owner <0..4>` (see `SceneScript::zone_owner`),
+///   `--verify-determinism`, `--predict <i>`, `--laser` (no value),
 ///   `--gpu-debug` (no value), `--bench-frames <N>` (see `SceneScript::bench_frames`),
 ///   `--bench-from <ms>` (see `SceneScript::bench_from_ms`),
 ///   `--knowledge` (no value), a `<i>:` prefix on a `--do` element (targets `agents[i]`; absent =
