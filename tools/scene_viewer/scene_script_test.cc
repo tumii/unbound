@@ -606,6 +606,30 @@ TEST(ParseSceneArgsTest, FlagAheadThatIsNotAPositiveNumberIsAnError) {
     }
 }
 
+// --zone-owner <0..4> takes a team or 0 for nobody; absent it is nullopt.
+TEST(ParseSceneArgsTest, ZoneOwnerParsesNobodyAndEveryTeam) {
+    for (int const owner : {0, 1, 2, 3, 4}) {
+        std::string const value = std::to_string(owner);
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--zone-owner", value});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << owner;
+        EXPECT_EQ(std::get<SceneScript>(result).zone_owner, std::optional<int>(owner));
+    }
+
+    std::variant<SceneScript, std::string> const absent = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(absent));
+    EXPECT_FALSE(std::get<SceneScript>(absent).zone_owner.has_value());
+}
+
+TEST(ParseSceneArgsTest, ZoneOwnerOutsideZeroToFourIsAnError) {
+    for (std::string_view const bad : {"-1", "5", "", "x", "1x", "1.5"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--zone-owner", bad});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << "'" << bad << "'";
+        EXPECT_EQ(std::get<std::string>(result), "invalid --zone-owner '" + std::string(bad) + "'");
+    }
+}
+
 // --glow-percent is an integer in [0, 200], default 100.
 TEST(ParseSceneArgsTest, GlowPercentDefaultsTo100) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});

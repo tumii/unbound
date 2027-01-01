@@ -615,11 +615,23 @@ TEST(SpawnZoneShown, FourTeamsEachViewerSeesOnlyItsOwnTeamsZones) {
     EXPECT_TRUE(spawnZoneShown(3, 3));
 }
 
+// The neutral side base: everyone sees it, a numbered viewer without being served by it.
+TEST(SpawnZoneShown, EveryViewerSeesAnUnownedFlagZone) {
+    for (std::uint8_t const viewer :
+         {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{4}, k_spectator_team}) {
+        EXPECT_TRUE(spawnZoneShown(k_zone_neutral, viewer)) << int{viewer};
+    }
+    EXPECT_FALSE(zoneTeamServes(k_zone_neutral, 1));
+    EXPECT_FALSE(zoneTeamServes(k_zone_neutral, 4));
+}
+
+// Every zone value but k_zone_neutral, which is shown without serving.
 TEST(SpawnZoneShown, EqualsZoneTeamServesForEveryNonSpectatorViewer) {
     for (int viewer = 0; viewer < 255; ++viewer) {
         for (int zone = 0; zone < 256; ++zone) {
             auto const v = static_cast<std::uint8_t>(viewer);
             auto const z = static_cast<std::uint8_t>(zone);
+            if (z == k_zone_neutral) continue;
             ASSERT_EQ(spawnZoneShown(z, v), zoneTeamServes(z, v)) << zone << " " << viewer;
         }
     }
