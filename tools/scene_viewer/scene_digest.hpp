@@ -40,7 +40,8 @@ struct SceneDigest {
 ///   cause=<projectile|explosion|melee|environment|collision> distance_m=<%.1f> midair=<0|1>`
 ///   line per DeathEvent in event order, then one `flag t_ms=<int> kind=<grabbed|dropped|thrown|
 ///   returned|captured> agent="<name>" flag_team=<int> agent_team=<int>` line per FlagEvent in
-///   event order, with `t_ms = tick * 10` (the `--do` time base, so a death the trace prints under
+///   event order, which ends with ` zone=<int>` (the event's `zone_index`) for a zone flag and
+///   for no other, with `t_ms = tick * 10` (the `--do` time base, so a death the trace prints under
 ///   `tick <(tick + 1) * 10 ms>` reads `t_ms=<tick * 10>`). `distance_m` is the distance between
 ///   killer's and victim's `live.body.position` in `before`, metres, one decimal; 0.0 when killer
 ///   equals victim or either is absent from `before`. Names from `sceneAgentName`, printed

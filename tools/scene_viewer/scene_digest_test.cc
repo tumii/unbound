@@ -168,6 +168,25 @@ TEST(AccumulateDigestTest, FlagLinesFollowTheTicksKillsInEventOrder) {
               "flag t_ms=50 kind=captured agent=\"Alpha\" flag_team=1 agent_team=2");
 }
 
+TEST(AccumulateDigestTest, OnlyAZoneFlagsLineEndsWithItsZone) {
+    SceneScript const script = script3();
+    WorldStepEvents events;
+    for (std::int32_t const zone : {0, 7}) {
+        events.flags.push_back(FlagEvent{.kind = FlagEventKind::k_grabbed,
+                                         .agent = 1,
+                                         .flag_team = 0,
+                                         .agent_team = 1,
+                                         .zone_index = zone});
+    }
+    // A MERC flag: team 0 as a zone flag, and no zone.
+    events.flags.push_back(
+        FlagEvent{.kind = FlagEventKind::k_grabbed, .agent = 1, .flag_team = 0, .agent_team = 1});
+    SceneDigest digest;
+    accumulateDigest(&digest, script, 5, before3(), WorldState{}, events);
+    std::string const line = "flag t_ms=50 kind=grabbed agent=\"Bravo\" flag_team=0 agent_team=1";
+    EXPECT_EQ(digest.lines, (std::vector<std::string>{line + " zone=0", line + " zone=7", line}));
+}
+
 TEST(AccumulateDigestTest, EveryFlagKindHasItsToken) {
     SceneScript const script = script3();
     std::vector<std::pair<FlagEventKind, std::string>> const kinds = {

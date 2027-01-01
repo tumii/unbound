@@ -10,8 +10,9 @@ namespace unbound {
 /// \brief The flag layouts a map offers to modes: `one_flag`, a single team-0 (MERC) flag
 ///   (the rabbit and ftdm presets); `two_flag`, one flag per team 1 and 2 (ctf). Both false: no
 ///   flag mode. Authored as the manifest's "modes" list ("one_flag", "two_flag").
-/// \detail The bake guarantees that a set `one_flag` comes with a team-0 flag stand and a set
-///   `two_flag` with a team-1 and a team-2 flag stand; a stand alone does not set a mode.
+/// \detail The bake guarantees that a set `one_flag` comes with a team-0 flag stand that links no
+///   zone and a set `two_flag` with a team-1 and a team-2 flag stand; a stand alone does not set a
+///   mode.
 struct MapFlagModes {
     bool one_flag = false;
     bool two_flag = false;

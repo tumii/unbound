@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <utility>
+#include <vector>
 
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -20,6 +21,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
@@ -256,6 +258,7 @@ RouteRun startRouteRun(GameMap const& map, Route const& route) {
     run.world.rules.constraint = freeHeading();
     run.world.agents.push_back(body);
     run.world.flags = initialFlags(map);
+    std::erase_if(run.world.flags, [](FlagState const& flag) { return isZoneFlag(flag); });
     run.follower = startFollower(route);
     return run;
 }

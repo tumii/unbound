@@ -5,7 +5,7 @@
 # 1 light/team 2/`flag=1` at x=4000mm; the ego throws its arm's grenade, `impact:shock` instead of
 # `impact:kinetic`, released at 600ms), so the direct hit lands on agent 1 at the same tick 76
 # (760ms): `event damage 0 1 250 projectile` (a full-energy (1000) light suit takes 25%,
-# unbound/game/shock.hpp's shockHitpoints) and `event flag dropped 1 1 0` fires, same as trace_d's.
+# unbound/game/shock.hpp's shockHitpoints) and `event flag dropped 1 1 0 -1` fires, same as trace_d's.
 # The
 # `k_shock` payload's own drop contributes ZERO velocity to the flag (`k_in_place`,
 # physics/flag_step.hpp's applyForcedFlagDrops), and the SAME grenade's own co-located detonation

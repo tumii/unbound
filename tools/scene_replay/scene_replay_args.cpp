@@ -43,10 +43,11 @@ namespace {
 /// \brief The option name of the first staging option `script` sets (step 5 of
 ///   parseSceneReplayArgs' refusal list), or nullopt when it sets none.
 [[nodiscard]] std::optional<std::string_view> firstStagingOption(SceneScript const& script) {
-    std::array<std::pair<bool, std::string_view>, 10> const checks{{
+    std::array<std::pair<bool, std::string_view>, 11> const checks{{
         {script.flags, "--flags"},
         {script.flag_dropped, "--flag-dropped"},
         {script.flag_ahead_mm.has_value(), "--flag-ahead"},
+        {script.zone_owner.has_value(), "--zone-owner"},
         {script.box_ahead_mm.has_value(), "--box"},
         {script.pole.has_value(), "--pole"},
         {!script.structures.empty(), "--structure"},

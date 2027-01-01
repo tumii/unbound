@@ -677,10 +677,11 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
         appendLine(out, line);
     }
     for (FlagEvent const& event : events.flags) {
-        std::snprintf(line, sizeof(line), "event flag %s %llu %d %d",
+        std::snprintf(line, sizeof(line), "event flag %s %llu %d %d %d",
                       flagEventKindToken(event.kind).c_str(),
                       static_cast<unsigned long long>(event.agent),
-                      static_cast<int>(event.flag_team), static_cast<int>(event.agent_team));
+                      static_cast<int>(event.flag_team), static_cast<int>(event.agent_team),
+                      static_cast<int>(event.zone_index));
         appendLine(out, line);
     }
     for (BucklerBlockEvent const& event : events.buckler_blocks) {

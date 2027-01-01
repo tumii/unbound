@@ -9,6 +9,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/flag.hpp"
 
 namespace unbound::tools {
 
@@ -95,10 +96,12 @@ void accumulateDigest(SceneDigest* digest, SceneScript const& script, std::int64
                                 " midair=" + (death.midair ? "1" : "0"));
     }
     for (FlagEvent const& flag : events.flags) {
-        digest->lines.push_back("flag t_ms=" + t_ms + " kind=" + flagKindToken(flag.kind) +
-                                " agent=" + quoted(sceneAgentName(script, flag.agent)) +
-                                " flag_team=" + std::to_string(flag.flag_team) +
-                                " agent_team=" + std::to_string(flag.agent_team));
+        std::string line = "flag t_ms=" + t_ms + " kind=" + flagKindToken(flag.kind) +
+                           " agent=" + quoted(sceneAgentName(script, flag.agent)) +
+                           " flag_team=" + std::to_string(flag.flag_team) +
+                           " agent_team=" + std::to_string(flag.agent_team);
+        if (flag.zone_index != k_flag_no_zone) line += " zone=" + std::to_string(flag.zone_index);
+        digest->lines.push_back(line);
     }
     for (DamageEvent const& damage : events.damage) {
         if (damage.amount <= 0) continue;

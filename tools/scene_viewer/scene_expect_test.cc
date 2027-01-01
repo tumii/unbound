@@ -617,6 +617,30 @@ TEST(EvaluateExpectationsTest, AFlagSubjectIsNamedByTheLinesFirstField) {
     EXPECT_EQ(verdictOf("flag0.x@10 == 10", trace), k_fail);
 }
 
+// Two flag events through appendTrace: a zone flag's grab shows its zone, a team flag's reads -1.
+TEST(EvaluateExpectationsTest, AFlagEventsZoneIsItsZoneOrMinusOneWithoutOne) {
+    auto const trace_of = [](unbound::FlagEvent const& event) {
+        unbound::WorldStepEvents events;
+        events.flags.push_back(event);
+        std::string trace;
+        unbound::tools::appendTrace(&trace, unbound::WorldState{}, events);
+        return trace;
+    };
+    std::string const zone_flag = trace_of({.agent = 1, .flag_team = 0, .zone_index = 4});
+    EXPECT_EQ(verdictOf("count(flag[kind=grabbed, zone=4] during start..end) == 1", zone_flag),
+              k_pass);
+    EXPECT_EQ(verdictOf("min(flag.zone during start..end) == 4", zone_flag), k_pass);
+
+    std::string const team_flag = trace_of({.agent = 1, .flag_team = 2, .agent_team = 1});
+    EXPECT_EQ(verdictOf("count(flag[kind=grabbed, zone=-1] during start..end) == 1", team_flag),
+              k_pass);
+    EXPECT_EQ(verdictOf("max(flag.zone during start..end) == -1", team_flag), k_pass);
+    EXPECT_EQ(verdictOf("count(flag[agent=1, flag_team=2, agent_team=1] during start..end) == 1",
+                        team_flag),
+              k_pass)
+        << "the fields before it keep their places";
+}
+
 // ---- formatExpectResult -------------------------------------------------------------------------
 
 TEST(FormatExpectResultTest, PassFailAndErrorHaveTheirExactShapes) {

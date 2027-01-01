@@ -41,7 +41,7 @@
 //   melee:                owner
 //   deployable_damage:    source_owner deployable_id amount
 //   deployable_destroyed: killer deployable_id
-//   flag:                 kind(T) agent flag_team agent_team
+//   flag:                 kind(T) agent flag_team agent_team zone (-1 for a flag without a zone)
 //   buckler_block:        source_owner target_agent absorbed weapon(T) x y z dropped
 // Units are the trace's: mm, mm/s, ms (times), plain counts and 0/1.
 //

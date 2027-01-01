@@ -321,14 +321,15 @@ struct LayerImage {
 /// a required non-empty `"name"` (`zone.name must not be empty`); any other key fails
 /// (`zone: unknown field "..."`, so `"mirror"` is rejected -- zones are never mirror-expanded).
 /// Each `spawn_zones[i]` object may also carry an integer `"zone"` (the index of the `"zones"`
-/// entry it links to, `>= 0`, `spawn_zone.zone: must be >= 0` otherwise; absent leaves it
-/// unlinked) alongside its existing `"team"`, and an optional `"z_span_mm"` (`[min, max]` ->
-/// SpawnZone::z_span, same shape rule, message `spawn_zone.z_span_mm: expected [min, max]`).
-/// Each `objectives[i]` object may also carry an integer `"zone"` (the index of the `"zones"` entry
-/// it links to -> MapObjective::zone_index; absent leaves it `k_objective_unlinked`): a negative
-/// one fails `objective.zone: must be >= 0`, a non-integer (1.5, a string) fails `objective.zone:
-/// expected an integer`. Whether the index exists and the zone is a flag zone is checked by
-/// bakeMap.
+/// entry it links to, `>= 0`, `spawn_zone.zone: must be >= 0` otherwise; one above 2147483647
+/// fails `spawn_zone.zone: must be <= 2147483647`; absent leaves it unlinked) alongside its
+/// existing `"team"`, and an optional `"z_span_mm"` (`[min, max]` -> SpawnZone::z_span, same shape
+/// rule, message `spawn_zone.z_span_mm: expected [min, max]`). Each `objectives[i]` object may
+/// also carry an integer `"zone"` (the index of the `"zones"` entry it links to ->
+/// MapObjective::zone_index; absent leaves it `k_objective_unlinked`): a negative one fails
+/// `objective.zone: must be >= 0`, one above 2147483647 `objective.zone: must be <= 2147483647`, a
+/// non-integer (1.5, a string) fails `objective.zone: expected an integer`. Whether the index
+/// exists and the zone is a flag zone is checked by bakeMap.
 /// A structure of kind "frustum" requires "bottom_radius_mm" (> 0, `structure.bottom_radius_mm
 /// must be > 0`), "top_radius_mm" (>= 0, `structure.top_radius_mm must be >= 0`) and
 /// "half_height_mm" (> 0, `structure.half_height_mm must be > 0`), mapped to radius_mm,
@@ -431,13 +432,13 @@ struct LayerImage {
 /// "blocks", a non-empty array of structure objects parsed as top-level structures, except that
 /// kind arc or bend fails `kind <kind> cannot be a feature block` and "mirror", "carve_terrain",
 /// "carve_bottom_mm", "carve_inset_mm", "cuts", "slope" or "bowl_ends" fails `"<key>" is not
-/// supported in a feature block` and an "outline_color" of "team" fails `"outline_color": "team" is
-/// not supported in a feature block`; or, without "blocks", for a rock or crystal the capsule keys
-/// "center_mm", "radius_mm", "half_length_mm", "tilt_deg", "tilt_toward_deg" and
-/// "ground_relative" on the entry itself, parsed as one capsule block; or, without "blocks", for
-/// a cliff "points_mm" (2 to 64 [x, y] points, no two consecutive equal), "half_width_mm" (> 0)
-/// and "z_mm" ([bottom, top], bottom < top, absolute z), expanded into 2n - 1 blocks: for each
-/// point a frustum at (x, y, (bottom + top) / 2) with radius_mm = top_radius_mm =
+/// supported in a feature block` and in a feature block an `outline_color` that is a string fails
+/// `<block>: "outline_color" must be a colour in a feature block`; or, without "blocks", for a
+/// rock or crystal the capsule keys "center_mm", "radius_mm", "half_length_mm", "tilt_deg",
+/// "tilt_toward_deg" and "ground_relative" on the entry itself, parsed as one capsule block; or,
+/// without "blocks", for a cliff "points_mm" (2 to 64 [x, y] points, no two consecutive equal),
+/// "half_width_mm" (> 0) and "z_mm" ([bottom, top], bottom < top, absolute z), expanded into 2n - 1
+/// blocks: for each point a frustum at (x, y, (bottom + top) / 2) with radius_mm = top_radius_mm =
 /// half_width_mm and half_z_mm = (top - bottom) / 2, and between consecutive points P, Q a box at
 /// ((P + Q) / 2, (bottom + top) / 2) with yaw atan2(Q.y - P.y, Q.x - P.x) and half extents
 /// (|Q - P| / 2, half_width_mm, (top - bottom) / 2), in the order point 0, segment 0, point 1,
@@ -538,7 +539,8 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 ///   transformed like a point, its radius kept). Skybox, cell_size_m, bounds_style and every
 ///   z/height field are untouched; the region index is rebuilt. `structure_grid` is left as it was
 ///   while the structures move, so a map that carries a grid must be gridded again
-///   (buildStructureGrid) before it is queried.
+///   (buildStructureGrid) before it is queried. The order of structures and spawn zones is kept, so
+///   `StructureStyle::outline_spawn_zone` stays valid.
 /// \detail Grid rule for one turn on a w x h layer: the result is h wide, w high and
 ///   new[iy'][ix'] = old[h-1-ix'][iy'], normal (nx, ny) -> (-ny, nx); a flip is
 ///   new[iy][ix] = old[iy][w-1-ix], nx -> -nx. Rigid: sampleGround(result, T(p)) equals
@@ -565,6 +567,12 @@ inline constexpr double k_carve_sky_margin_mm = 1000.0;
 ///   region counts as removing it for the bake's normals (the lateral-wall step tolerance of
 ///   world/volume_sample; engineering).
 inline constexpr double k_span_cut_slack_mm = 2.0;
+
+/// \brief The most zones a map may declare: what the match state and a match event can name.
+inline constexpr std::size_t k_max_map_zones = 255;
+
+/// \brief The longest zone name a map may declare, in bytes: as a callout's name.
+inline constexpr std::size_t k_max_zone_name_bytes = 32;
 
 /// \brief Bakes a parsed manifest + its decoded layer images into a
 /// GameMap: decodes heights (finite at every sample of every layer), bakes normals, validates
@@ -608,14 +616,17 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// then baked with `spec.skybox->yaw_deg + 90 * spec.rotate_quarter_turns` so the sky turns with
 /// the world (a flip leaves the sky as authored). Layer styles are copied from
 /// spec.layers[i].style. `map.zones = spec.zones` (copied verbatim -- never mirror-expanded, unlike
-/// spawn zones), then validated (`validateZones`): `owner` in [0, k_max_teams] (else "bake: zone N
-/// names team M, outside [0, k_max_teams]"), a well-formed footprint reaching the map
-/// (validatePlanShape), its anchor inside or on its own footprint (`pointInOrOnPlanShape`,
-/// boundary included; the same rule holds for a spawn zone's anchor) (else "bake: zone N has its
-/// anchor outside its own footprint"), a name unique among `spec.zones` (else "bake: zone N
-/// duplicates the name \"...\""), and a set z_span with min < max (else "bake: zone N z_span_mm
-/// needs min < max"; spawn zones likewise, "bake: spawn_zone N z_span_mm needs min < max", checked
-/// in validateSpawnZones; a mirrored spawn-zone copy keeps its span). Each spawn zone's
+/// spawn zones), then validated (`validateZones`): first at most k_max_map_zones zones (else
+/// "bake: the map declares K zones, more than 255"), then per zone, in map order: `owner` in [0,
+/// k_max_teams] (else "bake: zone N names team M, outside [0, k_max_teams]"), a well-formed
+/// footprint reaching the map (validatePlanShape), its anchor inside or on its own footprint
+/// (`pointInOrOnPlanShape`, boundary included; the same rule holds for a spawn zone's anchor) (else
+/// "bake: zone N has its anchor outside its own footprint"), a non-empty name of at most
+/// k_max_zone_name_bytes bytes (else "bake: zone N has a name longer than 32 bytes"), a set z_span
+/// with min < max (else "bake: zone N z_span_mm needs min < max"; spawn zones likewise, "bake:
+/// spawn_zone N z_span_mm needs min < max", checked in validateSpawnZones; a mirrored spawn-zone
+/// copy keeps its span) and a name unique among `spec.zones` (else "bake: zone N duplicates the
+/// name \"...\""). Each spawn zone's
 /// `zone_index` is then checked against `map.zones.size()` (unlinked
 /// (`k_spawn_zone_unlinked`) always passes; else "bake: spawn_zone N links zone M, but the map
 /// declares K zones" when out of range) alongside its existing team/footprint/anchor checks. The N
@@ -650,6 +661,12 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 ///    flag_modes.two_flag not set -> `bake: zone M of kind flag needs modes two_flag`; linked flag
 ///    stands != 1 -> `bake: zone M of kind flag needs exactly one linked flag stand, has K`; no
 ///    linked spawn zone -> `bake: zone M of kind flag has no linked spawn zone`.
+/// 4. authored spawn zones in manifest order, whether or not the map mirrors: `mirror` set and
+///    linked to a k_flag zone -> `bake: spawn_zone I links the flag zone M, so it must not be
+///    mirrored` (I the manifest index).
+/// 5. only on a map with a k_flag zone, for team 1 and then 2: no spawn zone serves the team under
+///    the authored owners (zoneTeamServes over effectiveSpawnZoneTeam) -> `bake: a map with a flag
+///    zone needs a spawn zone for team T outside it`.
 /// `map.signs = spec.signs` (never
 /// mirror-expanded), each validated before transformMapOrientation, failing `manifest.signs[<i>]:
 /// <reason>` with the first that applies: a k_text sign's text empty ("text is empty") or holding a

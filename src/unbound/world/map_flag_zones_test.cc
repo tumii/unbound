@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -100,7 +101,36 @@ TEST(MapFlagZonesParse, ANegativeObjectiveZoneFails) {
 TEST(MapFlagZonesParse, ANonIntegerObjectiveZoneFailsNamingTheKey) {
     for (std::string const zone : {"1.5", "\"0\"", "true", "[0]"}) {
         std::string const error = parseErrorOf(manifestWithStand("\"zone\": " + zone));
-        EXPECT_NE(error.find("objective.zone"), std::string::npos) << zone << ": " << error;
+        EXPECT_NE(error.find("objective.zone: expected an integer"), std::string::npos)
+            << zone << ": " << error;
+    }
+}
+
+TEST(MapFlagZonesParse, AnObjectivesZoneFitsInAnInt32) {
+    ManifestSpec const spec = parseManifest(manifestWithStand("\"zone\": 2147483647"));
+    ASSERT_EQ(spec.objectives.size(), 1u);
+    EXPECT_EQ(spec.objectives[0].zone_index, std::numeric_limits<std::int32_t>::max());
+    for (std::string const zone : {"2147483648", "4294967296"}) {
+        std::string const error = parseErrorOf(manifestWithStand("\"zone\": " + zone));
+        EXPECT_NE(error.find("objective.zone: must be <= 2147483647"), std::string::npos)
+            << zone << ": " << error;
+    }
+}
+
+TEST(MapFlagZonesParse, ASpawnZonesZoneFitsInAnInt32) {
+    auto const manifest = [](std::string const& zone) {
+        return manifestWith(
+            R"("spawn_zones": [{"shape": "circle", "center_mm": [0, 0], "radius_mm": 500,
+                                "zone": )" +
+            zone + "}]");
+    };
+    ManifestSpec const spec = parseManifest(manifest("2147483647"));
+    ASSERT_EQ(spec.spawn_zones.size(), 1u);
+    EXPECT_EQ(spec.spawn_zones[0].zone_index, std::numeric_limits<std::int32_t>::max());
+    for (std::string const zone : {"2147483648", "4294967296"}) {
+        std::string const error = parseErrorOf(manifest(zone));
+        EXPECT_NE(error.find("spawn_zone.zone: must be <= 2147483647"), std::string::npos)
+            << zone << ": " << error;
     }
 }
 
@@ -203,6 +233,11 @@ void expectBakeError(ManifestSpec const& spec, std::string const& message) {
     std::string const error = bakeErrorOf(spec);
     EXPECT_NE(error.find(message), std::string::npos)
         << "expected: " << message << "\n  actual: " << error;
+}
+
+void removeSpawn(ManifestSpec* spec, std::size_t index) {
+    spec->spawn_zones.erase(spec->spawn_zones.begin() + static_cast<std::ptrdiff_t>(index));
+    spec->zone_placements.erase(spec->zone_placements.begin() + static_cast<std::ptrdiff_t>(index));
 }
 
 void unlinkStand(ManifestSpec* spec) {
@@ -327,7 +362,143 @@ TEST(MapFlagZonesBake, ALinkedStandDoesNotServeOneFlag) {
     EXPECT_EQ(bakeErrorOf(spec), "");
 }
 
+// --- bakeMap: the zones' number and names ---
+
+TEST(MapZonesBake, AsManyZonesAsAMatchEventCanNameBakeAndOneMoreFails) {
+    ManifestSpec spec = flatSpec();
+    for (std::size_t i = 0; i < k_max_map_zones; ++i) {
+        addZone(&spec, "zone " + std::to_string(i), MapZoneKind::k_capture);
+    }
+    ASSERT_EQ(spec.zones.size(), 255u);
+    EXPECT_EQ(bakeMap(spec, {flatImage()}).zones.size(), 255u);
+
+    addZone(&spec, "one more", MapZoneKind::k_capture);
+    expectBakeError(spec, "bake: the map declares 256 zones, more than 255");
+
+    // The number comes before the checks of the single zones.
+    spec.zones[0].name = std::string(k_max_zone_name_bytes + 1, 'n');
+    expectBakeError(spec, "bake: the map declares 256 zones, more than 255");
+}
+
+TEST(MapZonesBake, AZoneNameOfTheMostBytesBakesAndOneByteMoreFails) {
+    ManifestSpec spec = flatSpec();
+    addZone(&spec, "a", MapZoneKind::k_capture);
+    addZone(&spec, std::string(32, 'n'), MapZoneKind::k_capture);
+    EXPECT_EQ(bakeMap(spec, {flatImage()}).zones.at(1).name, std::string(32, 'n'));
+
+    spec.zones[1].name += 'n';
+    expectBakeError(spec, "bake: zone 1 has a name longer than 32 bytes");
+}
+
+TEST(MapZonesBake, AZoneNamesLengthIsCountedInBytes) {
+    ManifestSpec spec = flatSpec();
+    std::string name;
+    for (int i = 0; i < 17; ++i) name += "\xC3\xA9";  // 17 letters of two bytes each
+    addZone(&spec, name, MapZoneKind::k_capture);
+    expectBakeError(spec, "bake: zone 0 has a name longer than 32 bytes");
+}
+
+// --- bakeMap: mirrored spawn zones ---
+
+TEST(MapFlagZonesBake, AMirroredSpawnZoneOnAFlagZoneFailsWhetherOrNotTheMapMirrors) {
+    for (MirrorMode const mirror : {MirrorMode::k_none, MirrorMode::k_e, MirrorMode::k_ne}) {
+        SCOPED_TRACE(static_cast<int>(mirror));
+        ManifestSpec spec = sideBaseSpec();
+        spec.mirror = mirror;
+        EXPECT_EQ(bakeErrorOf(spec), "");
+        // The copies of this one move the linked spawn zone in the baked list, not in the manifest.
+        spec.zone_placements[k_linked_spawn - 1].mirror = true;
+        EXPECT_EQ(bakeErrorOf(spec), "");
+        spec.zone_placements[k_linked_spawn].mirror = true;
+        expectBakeError(spec,
+                        "bake: spawn_zone 3 links the flag zone 1, so it must not be mirrored");
+    }
+}
+
+TEST(MapFlagZonesBake, AMirroredSpawnZoneOnACaptureZoneKeepsItsLinkInTheCopy) {
+    ManifestSpec spec = sideBaseSpec();
+    spec.mirror = MirrorMode::k_e;
+    spec.spawn_zones[0].zone_index = 0;
+    spec.zone_placements[0].mirror = true;
+    GameMap const map = bakeMap(spec, {flatImage()});
+    ASSERT_EQ(map.spawn_zones.size(), spec.spawn_zones.size() + 1);
+    SpawnZone const& original = map.spawn_zones[0];
+    SpawnZone const& copy = map.spawn_zones[1];
+    EXPECT_EQ(original.zone_index, 0);
+    EXPECT_EQ(copy.zone_index, 0);
+    EXPECT_EQ(copy.team_id, original.team_id);
+    EXPECT_DOUBLE_EQ(copy.footprint.center_x_mm, -original.footprint.center_x_mm);
+
+    // A message counts in the baked list: the copy stands before the added spawn zone.
+    addSpawn(&spec, 0, 9);
+    expectBakeError(spec, "bake: spawn_zone 5 links zone 9, but the map declares 2 zones");
+}
+
+// --- bakeMap: every team needs a spawn zone beside the flag zone ---
+
+// sideBaseSpec without its unbound spawn zone, which serves both teams.
+ManifestSpec teamSpawnsOnlySpec() {
+    ManifestSpec spec = sideBaseSpec();
+    removeSpawn(&spec, 2);
+    return spec;
+}
+
+TEST(MapFlagZonesBake, AFlagZoneMapWithoutASpawnZoneForATeamFails) {
+    ASSERT_EQ(bakeErrorOf(teamSpawnsOnlySpec()), "");
+    ManifestSpec without_1 = teamSpawnsOnlySpec();
+    removeSpawn(&without_1, 0);
+    expectBakeError(without_1,
+                    "bake: a map with a flag zone needs a spawn zone for team 1 outside it");
+
+    ManifestSpec without_2 = teamSpawnsOnlySpec();
+    removeSpawn(&without_2, 1);
+    expectBakeError(without_2,
+                    "bake: a map with a flag zone needs a spawn zone for team 2 outside it");
+
+    ManifestSpec without_both = without_1;
+    removeSpawn(&without_both, 0);
+    expectBakeError(without_both,
+                    "bake: a map with a flag zone needs a spawn zone for team 1 outside it");
+}
+
+TEST(MapFlagZonesBake, OneUnboundSpawnZoneServesBothTeamsOfAFlagZoneMap) {
+    ManifestSpec spec = sideBaseSpec();
+    removeSpawn(&spec, 1);
+    removeSpawn(&spec, 0);
+    ASSERT_EQ(spec.spawn_zones.size(), 2u);
+    ASSERT_EQ(spec.spawn_zones[0].team_id, 0);
+    EXPECT_EQ(bakeErrorOf(spec), "");
+}
+
+// A spawn zone linked to a capture zone serves the team that owns that zone in the manifest.
+TEST(MapFlagZonesBake, AnOwnedCaptureZonesSpawnZoneServesItsOwner) {
+    ManifestSpec spec = teamSpawnsOnlySpec();
+    spec.spawn_zones[0].team_id = 0;
+    spec.spawn_zones[0].zone_index = 0;
+    spec.zones[0].owner_team = 1;
+    EXPECT_EQ(bakeErrorOf(spec), "");
+    spec.zones[0].owner_team = 2;
+    expectBakeError(spec, "bake: a map with a flag zone needs a spawn zone for team 1 outside it");
+}
+
+TEST(MapFlagZonesBake, WithoutAFlagZoneNoTeamNeedsASpawnZone) {
+    ManifestSpec spec = twoFlagSpec();
+    EXPECT_EQ(bakeErrorOf(spec), "");
+    addSpawn(&spec, 2, k_spawn_zone_unlinked);
+    EXPECT_EQ(bakeErrorOf(spec), "");
+}
+
 // --- bakeMap: which message wins when two failures hold ---
+
+TEST(MapFlagZonesBakeOrder, TheZonesComeBeforeTheMirrorAndThatBeforeTheTeamsSpawnZones) {
+    ManifestSpec spec = teamSpawnsOnlySpec();
+    removeSpawn(&spec, 0);  // team 1 has none; the linked spawn zone is now the second
+    spec.zone_placements[1].mirror = true;
+    spec.zones[k_flag_zone].owner_team = 1;
+    expectBakeError(spec, "bake: zone 1 of kind flag must have owner 0");
+    spec.zones[k_flag_zone].owner_team = 0;
+    expectBakeError(spec, "bake: spawn_zone 1 links the flag zone 1, so it must not be mirrored");
+}
 
 TEST(MapFlagZonesBakeOrder, AnObjectivesLinkRangeComesBeforeItsExtent) {
     ManifestSpec spec = sideBaseSpec();

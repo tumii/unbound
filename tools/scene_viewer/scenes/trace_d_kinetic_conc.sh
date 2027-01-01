@@ -9,7 +9,7 @@
 # arm's k_arm_spinup_ns of 500ms, so releasing at 600ms launches immediately). The thrown grenade
 # (41.6 m/s) covers the 4m gap and lands a direct hit on agent 1 at tick 76 (760ms): `event damage 0
 # 1 1 projectile` lands (the direct-hit kinetic-energy formula, floored at 1) and `event flag
-# dropped 1 1 0` fires (agent 1, flag team 1, no acting team) -- the kinetic payload's direct hit
+# dropped 1 1 0 -1` fires (agent 1, flag team 1, no acting team) -- the kinetic payload's direct hit
 # forces the carried flag out "conced" along the hit direction (`k_flag_conc_speed_mm_s`,
 # physics/flag.hpp), plus the carrier's own velocity after the SAME tick's `event explosion` (the
 # forced drop launches the flag projectile after every blast of the tick, so the blast pushes the

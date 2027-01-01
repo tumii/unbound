@@ -140,7 +140,8 @@ struct RouteRun {
 
 /// \brief The run of `route` on `map` before its first tick: the spawned body, airborne.
 /// \pre routeShapeValid(route); routeStands(map, route.team) has a value.
-/// \detail `world`: rules.constraint = freeHeading(), flags = initialFlags(map), and one agent:
+/// \detail `world`: rules.constraint = freeHeading(), flags = initialFlags(map) without its zone
+///   flags (isZoneFlag), so the world holds the map's team and MERC flags at home, and one agent:
 ///   makeSpawnState(map, spawn_x_mm, spawn_y_mm, Loadout{route.suit, route.weapons}, 0 ns) with
 ///   agent_id k_ego_agent_id and team_id route.team (feet k_spawn_height_above_ground_mm above
 ///   spawnSurfaceHeight at the spawn, velocity zero, not grounded; no spawn hold); every other

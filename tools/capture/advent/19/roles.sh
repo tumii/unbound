@@ -76,15 +76,15 @@ roles_scene r_onflag 5000 "$VEX15" "$WARDEN_GUN" "$MAUL" --slot 2 --speed 1=30 \
     --do 2:move:f:2500@2500
 
 scene19_expect_trace r_offense "voice 1 VR1"
-scene19_expect_event_step r_offense 1 "event flag grabbed 1 1 2" grab 900 4920 5120
+scene19_expect_event_step r_offense 1 "event flag grabbed 1 1 2 -1" grab 900 4920 5120
 scene19_expect_event_step r_offense 9 "event death 9 0" kill 81 5050 5250
 scene19_expect_step r_defense 2 10 90 290
 scene19_expect_event_step r_defense 2 "event death 2 9" clear 32 590 790
-scene19_expect_event_step r_defense 2 "event flag grabbed 1 1 2" grab 50 1520 1720
+scene19_expect_event_step r_defense 2 "event flag grabbed 1 1 2 -1" grab 50 1520 1720
 scene19_expect_event_step r_defense 2 "event death 2 1" capper 272 1720 1920
-scene19_expect_event_step r_defense 2 "event flag returned 2 1 1" return 100 3430 3630
+scene19_expect_event_step r_defense 2 "event flag returned 2 1 1 -1" return 100 3430 3630
 scene19_expect_event_step r_onflag 0 "event death 0 1" capper 220 1960 2160
-scene19_expect_event_step r_onflag 2 "event flag returned 2 1 1" return 100 3320 3520
+scene19_expect_event_step r_onflag 2 "event flag returned 2 1 1 -1" return 100 3320 3520
 
 if [[ "${ROLES_CHECKS_ONLY:-}" == 1 ]]; then
     exit 0

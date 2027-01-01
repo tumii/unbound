@@ -35,7 +35,7 @@ Before any capture each trace must hold these lines, exactly as in `throw.sh`; a
 | `s1c` | `deployable 1 0 mine -116213 -104845 100013 1 1` |
 | `s1c` | `deployable 2 1 marker -113898 -101583 100063 100 0` |
 | `s1c` | `deployable 3 2 protector -111583 -98321 100463 1500 0` |
-| `s1d` | `event flag thrown 0 1 2` |
+| `s1d` | `event flag thrown 0 1 2 -1` |
 | `s1d` | `flag 0 1 dropped 0 -188190 -125507 106810` |
 
 All four scenes and sixteen checks pass (`THROW_CHECKS_ONLY=1`).
@@ -129,17 +129,17 @@ Exact trace lines (`scene08_expect_trace`):
 | scene | line |
 |---|---|
 | `s2a` | `agent 0 2 -195620 -128470 110455 38 -31 -46 300 0 2000 3 disc_launcher_m 4 grenade 0 0 0 0 0 0 0` (at 4000: shield 0 after 4 s, the gate closed at placement) |
-| `s2a` | `event flag grabbed 0 1 2` |
+| `s2a` | `event flag grabbed 0 1 2 -1` |
 | `s2b` | `event damage 2 0 292 explosion` |
 | `s2b` | `event death 2 0` |
 | `s2b` | `flag 0 1 dropped 0 -187109 -123944 107131` |
-| `s2b` | `event flag returned 2 1 1` |
+| `s2b` | `event flag returned 2 1 1 -1` |
 | `s2c` | `agent 0 2 -179877 -122395 107420 8104 1121 1138 49 0 2000 3 disc_launcher_m 1 flag 0 0 0 0 0 0 0` (at 6500) |
 | `s2c` | `event damage 2 0 49 projectile` |
 | `s2c` | `flag 0 1 dropped 0 -178581 -122199 107606` |
-| `s2c` | `event flag thrown 2 2 1` |
+| `s2c` | `event flag thrown 2 2 1 -1` |
 | `s2c` | `flag 1 2 dropped 0 -175283 -124536 106775` |
-| `s2c` | `event flag grabbed 2 2 1` (the runner takes the team-2 flag again) |
+| `s2c` | `event flag grabbed 2 2 1 -1` (the runner takes the team-2 flag again) |
 | `s3c` | `event damage 2 0 275 projectile` (slug 1 from the slope) |
 | `s3c` | `event damage 2 0 182 projectile` (slug 2 while skiing) |
 | `s3c` | `event death 2 0` |
@@ -393,7 +393,7 @@ Exact trace lines (`scene08_expect_trace`, otherwise `coda: scene s_coda: expect
 
 | line | meaning |
 |---|---|
-| `event flag thrown 1 1 2` | agent 1 (team 2) throws the team-1 flag |
+| `event flag thrown 1 1 2 -1` | agent 1 (team 2) throws the team-1 flag |
 | `event damage 0 0 30 environment` | the ego's softer landing on the slope |
 | `agent 0 2 -216224 -88733 134818 48 4 14 470 500 1000 2 disc_launcher_s 2 grapple 0 0 0 0 0 0 0` | the ego at the last tick |
 | `flag 0 1 dropped 0 -217965 -103967 140334` | the towed flag at the last tick |
