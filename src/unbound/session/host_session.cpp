@@ -289,11 +289,11 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 
         if (std::optional<RespawnRequest> const respawn = respawn_cursor.take(respawn_buffer)) {
             // Updated unconditionally, reserve_only included: a later promotion must replay the
-            // player's LATEST pick, matching GameHost::respawnLocal's own
-            // m_local_last_spawn_request (also unconditional) and a joiner's
-            // Joiner::last_spawn_request (game_host.cpp's k_spawn_request handler, likewise
-            // unconditional) -- a promotion that landed the tick after an M-while-alive re-pick
-            // must not spawn the entrant at the stale pre-re-pick spot.
+            // player's LATEST pick -- a promotion that landed the tick after an M-while-alive
+            // re-pick must not spawn the entrant at the stale pre-re-pick spot. Unlike
+            // GameHost::respawnLocal's own m_local_last_spawn_request and a joiner's
+            // Joiner::last_spawn_request, which a request for a lost spot (spawnSpotLost) clears,
+            // this keeps such a pick.
             last_spawn_state = respawn->initial_state;  // what a promotion respawns us at
             last_spawn_direction = respawn->direction;
             // Reset the host's own ego in place (respawn.initial_state is already

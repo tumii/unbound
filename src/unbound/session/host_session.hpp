@@ -34,11 +34,11 @@ namespace unbound {
 ///   live name/color update channel (IdentityRequest, shell/session_datums.hpp): re-applied via
 ///   GameHost::setLocalIdentity, which re-broadcasts the roster to the joiner. Every
 ///   `RespawnRequest` updates the host's own promotion-replay memory (what a later duel
-///   promotion respawns the ego at), `reserve_only` included -- matching
-///   `GameHost::respawnLocal`'s own `m_local_last_spawn_request` (also unconditional) and a
-///   joiner's `Joiner::last_spawn_request` (`game_host.cpp`'s `k_spawn_request` handler,
-///   likewise unconditional), so a promotion landing right after an M-while-alive re-pick
-///   spawns the ego at the LATEST pick, never a stale pre-re-pick one. The body handed to
+///   promotion respawns the ego at), `reserve_only` included, so a promotion landing right
+///   after an M-while-alive re-pick spawns the ego at the LATEST pick, never a stale pre-re-pick
+///   one. Unlike `GameHost::respawnLocal`'s own `m_local_last_spawn_request` and a joiner's
+///   `Joiner::last_spawn_request` (`game_host.cpp`'s `k_spawn_request` handler), which a request
+///   for a lost spot (spawnSpotLost) clears, it keeps such a pick. The body handed to
 ///   `GameHost::respawnLocal` carries `RespawnRequest::hold_until_release`; the
 ///   remembered promotion state does not. Every loop iteration publishes
 ///   `GameHost::localRespawnRefusals()` as `LocalPlayerView::respawn_refusals`
