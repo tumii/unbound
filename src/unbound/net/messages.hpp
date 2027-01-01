@@ -111,7 +111,7 @@ enum class MessageType : std::uint8_t {
     k_snapshot_part = 45,  ///< server -> client: one part of a snapshot tick (record delta)
     k_poll_state = 46,     ///< server -> one client: its PollState (reliable)
     k_respawn_refused =
-        47,  ///< server -> one client: no body for its spawn request or death (reliable)
+        47,  ///< server -> one client: no body for its spawn request, death or hold (reliable)
     k_delay_batch = 48,    ///< server -> a delayed joiner: one DelayBatch (reliable)
     k_delay_state = 49,    ///< server -> client: whether it watches delayed (reliable)
     k_spectators = 50,     ///< server -> client: who watches (net/spectator_message.hpp)
@@ -133,9 +133,12 @@ enum class JoinRefusalReason : std::uint8_t {
     k_version_mismatch = 3,  ///< the Hello named no game version or another one than the server's
 };
 
-/// \brief Why the server gave a player no body for a non-reserve spawn request or after a death.
+/// \brief Why the server gave a player no body for a non-reserve spawn request or after a death,
+///   or took its body out of its spawn hold.
 enum class RespawnRefusalReason : std::uint8_t {
-    k_no_spot = 0,    ///< a death with no spawn request on record to respawn at
+    /// No spot to spawn at: a death with no spawn request on record, or a request or held spawn in
+    /// a flag zone the team does not own.
+    k_no_spot = 0,
     k_no_lives = 1,   ///< SpawnRefusalKind::k_no_lives: the team is out of lives
     k_suit_full = 2,  ///< SpawnRefusalKind::k_suit_full: the team's cap for the suit is reached
     k_round = 3,      ///< GameServer::resetAgent refused off the spectator team (out of the round)

@@ -240,4 +240,20 @@ SpawnPickRefusal spawnPickRefusal(GameMap const& map, std::uint8_t team_id,
     return SpawnPickRefusal::k_none;
 }
 
+bool spawnSpotLost(GameMap const& map, std::uint8_t team_id,
+                   std::span<std::uint8_t const> zone_owners, double x_mm, double y_mm) {
+    if (team_id == k_spectator_team) return false;
+    bool in_flag_zone = false;
+    for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
+        SpawnZone const& zone = map.spawn_zones[i];
+        if (!pointInPlanShape(map, zone.footprint, x_mm, y_mm)) continue;
+        if (zoneTeamServes(effectiveSpawnZoneTeam(map, zone_owners, i), team_id)) return false;
+        if (zone.zone_index != k_spawn_zone_unlinked &&
+            map.zones[static_cast<std::size_t>(zone.zone_index)].kind == MapZoneKind::k_flag) {
+            in_flag_zone = true;
+        }
+    }
+    return in_flag_zone;
+}
+
 }  // namespace unbound

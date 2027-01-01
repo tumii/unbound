@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
 
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/types.hpp"
@@ -121,5 +122,22 @@ inline constexpr double k_reservation_search_step_mm = 1000.0;
                                                 double x_mm, double y_mm,
                                                 std::span<SpawnPoint const> reservations,
                                                 double min_separation_mm);
+
+/// \brief The server line a player gets when its spawn spot is lost (spawnSpotLost).
+inline constexpr std::string_view k_spawn_spot_lost_line =
+    "that spawn zone is not your team's: pick a new spot";
+
+/// \brief Whether world point (x, y) is a spawn spot in a flag zone that `team_id` may not use
+///   right now: some spawn zone linked to a `k_flag` zone contains the point, and no spawn zone
+///   that serves `team_id` (zoneTeamServes over effectiveSpawnZoneTeam) contains it.
+/// \detail Containment is pointInPlanShape, as for spawnPickRefusal. False for
+///   k_spectator_team, for a point in no flag zone, and on a map without one. MERC is served by
+///   every open zone, so for it only a closed flag zone is lost. Where it is true, spawnPickRefusal
+///   is k_outside_zone or k_outside_bounds for a team that some zone serves. Pure.
+///   `zone_owners`: as for spawnPickRefusal (empty = the authored owners).
+/// \pre `zone_owners.empty() || zone_owners.size() == map.zones.size()`.
+[[nodiscard]] bool spawnSpotLost(GameMap const& map, std::uint8_t team_id,
+                                 std::span<std::uint8_t const> zone_owners, double x_mm,
+                                 double y_mm);
 
 }  // namespace unbound
