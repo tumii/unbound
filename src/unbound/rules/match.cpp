@@ -1081,6 +1081,14 @@ void MatchCall::step(WorldStepEvents const& events) {
     }
     if (shootoutNow() && m.phase == MatchPhase::k_live) eliminateShootoutFighters(events);
     advanceClock();
+    bool const flags_reset = std::ranges::any_of(m_out.edits, [](WorldEdit const& edit) {
+        return std::holds_alternative<ResetFlags>(edit);
+    });
+    for (FlagState const& flag : m_ctx.world.flags) {
+        std::int32_t const zone = flag.spawn.zone_index;
+        if (zone < 0 || static_cast<std::size_t>(zone) >= m.zone_owners.size()) continue;
+        m.zone_owners[static_cast<std::size_t>(zone)] = flags_reset ? 0 : flag.live.owner_team;
+    }
 }
 
 }  // namespace

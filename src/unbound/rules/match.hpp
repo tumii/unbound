@@ -368,6 +368,10 @@ struct MatchStep {
 ///      Every phase change stamps phase_start_tick = now.
 ///   Slice-wars reset at front f: RemoveBody for each duelist in ladder order, ResetFlags,
 ///   ClearDeployables, owners = sliceWarsZoneOwners(zones, f), RefillPouches, in that order.
+///   8. Zone owners, last, in every mode but k_roam (step 4 returned): for each flag of
+///      ctx.world.flags with z = spawn.zone_index in [0, zone_owners.size()): zone_owners[z] = 0
+///      when this step's edits hold a ResetFlags (the flags go home unowned after the step), else
+///      the flag's live.owner_team. Entries without such a flag keep their value.
 ///   Deterministic: equal inputs give MatchSteps with equal fields.
 [[nodiscard]] MatchStep stepMatch(MatchState const& prev, WorldStepEvents const& events,
                                   MatchContext const& ctx);
@@ -389,7 +393,8 @@ inline constexpr std::int32_t k_ready_countdown_s = 3;
 ///     matches_played 0, match_wins cleared, map_over and map_deciding false, map_winner nullopt);
 ///     zone owners = the map's authored owners (`zones[i].owner_team`), or sliceWarsZoneOwners at
 ///     sliceWarsInitialFront when k_slice_wars and sliceWarsLayoutError is nullopt (then
-///     slice_wars_active, else false); one SetMatchSessionRules edit (friendly_fire, flag_return_s
+///     slice_wars_active, else false); a flag that stays in the world gives its zone its owner back
+///     on the next stepMatch; one SetMatchSessionRules edit (friendly_fire, flag_return_s
 ///     in ns). Teams, ladder and parity are kept.
 ///   - AssignTeam: refused (accepted false, next == prev, no edits) when team_id > team_count,
 ///     or team_id == 0 while team_count > 0. Else the team is recorded and a k_team_joined
