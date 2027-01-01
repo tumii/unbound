@@ -452,8 +452,9 @@ struct LayerImage {
 /// missing or not two numbers); "cliff points <k> and <k+1> coincide". A block's failure reads
 /// `manifest.features[<i>].blocks[<j>]: <reason>` (the three block reasons above or the
 /// structure's own message); the capsule form's reads `manifest.features[<i>]: <the structure's
-/// own message>`, and a bad feature colour or "mirror" value reads `manifest.features[<i>]:
-/// <the structure's own message for that key>`.
+/// own message>`. A bad feature colour, "team" included, reads `manifest.features[<i>]:
+/// structure.<key>: expected [r, g, b, a] in [0, 1]`, and a bad "mirror" value reads
+/// `manifest.features[<i>]: <the structure's own message for that key>`.
 /// Optional top-level "modes": an array of distinct strings, each "one_flag" or "two_flag",
 /// setting the matching `flag_modes` member; absent or [] gives no modes. Failures:
 /// `manifest.modes must be an array` (not an array); `manifest.modes: unknown mode "<text>"` (an
