@@ -142,11 +142,11 @@ struct SceneReplayArgs {
 ///      map stem"`. The replay player loads the map by its stem.
 ///   5. The first of these that the script sets, in this order, gives `"scene_replay does not
 ///      take <name>"`. The checks and names: `flags` (`--flags`), `flag_dropped`
-///      (`--flag-dropped`), `flag_ahead_mm` (`--flag-ahead`), `box_ahead_mm` (`--box`), `pole`
-///      (`--pole`), non-empty `structures`
-///      (`--structure`), non-empty `rubber_patches` (`--rubber-patch`), `deployables`
-///      (`--deployables`), `match` (`--match`), `verify_determinism` (`--verify-determinism`).
-///      These stage things that are not on the catalogue map or not under the server's rules.
+///      (`--flag-dropped`), `flag_ahead_mm` (`--flag-ahead`), `zone_owner` (`--zone-owner`),
+///      `box_ahead_mm` (`--box`), `pole` (`--pole`), non-empty `structures` (`--structure`),
+///      non-empty `rubber_patches` (`--rubber-patch`), `deployables` (`--deployables`), `match`
+///      (`--match`), `verify_determinism` (`--verify-determinism`). These stage things that are
+///      not on the catalogue map or not under the server's rules.
 ///   6. `script.out_dir` not ending in k_replay_file_suffix: `"--out must end in " +
 ///   k_replay_file_suffix`
 ///      (reads "--out must end in .replay.ubd").

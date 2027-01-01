@@ -73,7 +73,7 @@ scene08_expect_trace s1b "event explosion 0 0 grenade -174758 -159444 120677"
 scene08_expect_trace s1c "deployable 1 0 mine -116213 -104845 100013 1 1"
 scene08_expect_trace s1c "deployable 2 1 marker -113898 -101583 100063 100 0"
 scene08_expect_trace s1c "deployable 3 2 protector -111583 -98321 100463 1500 0"
-scene08_expect_trace s1d "event flag thrown 0 1 2"
+scene08_expect_trace s1d "event flag thrown 0 1 2 -1"
 scene08_expect_trace s1d "flag 0 1 dropped 0 -188190 -125507 106810"
 echo "throw: all sixteen checks pass"
 

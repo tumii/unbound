@@ -242,8 +242,9 @@ struct SceneTick {
 ///   - `event melee <owner>`: the swinging agent's id.
 ///   - `event deployable_damage <source_owner> <deployable_id> <amount>`: integer damage.
 ///   - `event deployable_destroyed <killer> <deployable_id>`.
-///   - `event flag <kind> <agent> <flag_team> <agent_team>`: `<kind>` one of `grabbed`, `dropped`,
-///     `thrown`, `returned`, `captured` (the `FlagEventKind`), teams as integers.
+///   - `event flag <kind> <agent> <flag_team> <agent_team> <zone>`: `<kind>` one of `grabbed`,
+///     `dropped`, `thrown`, `returned`, `captured` (the `FlagEventKind`), teams as integers,
+///     `<zone>` the event's `zone_index` (-1 for a flag without a zone).
 ///   - `event buckler_block <source_owner> <target_agent> <absorbed> <weapon> <x> <y> <z>
 ///     <dropped>`: `<weapon>` is `weapon::name(weapon)`, x/y/z are the event's `position` in mm,
 ///     `<dropped>` is 0 or 1.

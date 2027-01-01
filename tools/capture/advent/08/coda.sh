@@ -32,7 +32,7 @@ scene08_run s_coda --mode ctf --suit light --ego-team 2 --arm-item grapple \
     --agent suit=light,team=2,x=-174488,y=-159866,z=140486,flag=1,name=thrower \
     --do 1:look:110.84,20@0 --do 1:throw_hold:150@300
 
-scene08_expect_trace s_coda "event flag thrown 1 1 2"
+scene08_expect_trace s_coda "event flag thrown 1 1 2 -1"
 scene08_expect_trace s_coda "event damage 0 0 30 environment"
 scene08_expect_trace s_coda "agent 0 2 -216224 -88733 134818 48 4 14 470 500 1000 2 disc_launcher_s 2 grapple 0 0 0 0 0 0 0"
 scene08_expect_trace s_coda "flag 0 1 dropped 0 -217965 -103967 140334"

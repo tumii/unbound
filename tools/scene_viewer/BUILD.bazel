@@ -208,6 +208,7 @@ cc_library(
         "//unbound/game:bot_name",
         "//unbound/state:agent",
         "//unbound/state:events",
+        "//unbound/state:flag",
         "//unbound/state:world",
     ],
 )
