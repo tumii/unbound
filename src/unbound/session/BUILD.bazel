@@ -1696,6 +1696,47 @@ cc_test(
     ],
 )
 
+# runHostThread and runClientThread and a side base: a lost pick at a duel promotion, and what a
+# restart or a new map leaves of the zone in the match view; the smoke on ubdev_side_base.
+cc_test(
+    name = "side_base_session_test",
+    srcs = ["side_base_session_test.cc"],
+    data = ["//maps:ubdev_side_base"],
+    shard_count = 4,
+    deps = [
+        ":client_session",
+        ":host_session",
+        ":hosting",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/render:api",
+        "//src/unbound/replay:settings",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/server:game_host",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//src/unbound/sync:latched_input_buffer",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "local_recording_smoke_test",
     srcs = ["local_recording_smoke_test.cc"],
