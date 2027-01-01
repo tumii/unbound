@@ -174,3 +174,16 @@ py_test(
     legacy_create_init = False,
     main = "perf_gate_test.py",
 )
+
+# The live model viewer's timing gate (run by hand, it needs a GPU): its pure functions, its usage
+# errors and its refusals before any build; no viewer starts.
+py_test(
+    name = "model_viewer_timing_test",
+    srcs = [
+        "model_viewer_timing.py",
+        "model_viewer_timing_test.py",
+        "perf_gate.py",
+    ],
+    legacy_create_init = False,
+    main = "model_viewer_timing_test.py",
+)

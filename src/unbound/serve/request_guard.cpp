@@ -4,6 +4,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
 #include <string_view>
 
 namespace unbound {
@@ -24,37 +27,11 @@ std::string_view trimmed(std::string_view text) {
     return text.substr(first, text.find_last_not_of(" \t") - first + 1);
 }
 
-/// \brief How often a header occurs, and the trimmed value of its last occurrence.
-struct HeaderMatch {
-    std::size_t count = 0;
-    std::string_view value;
-};
-
 /// \brief True when a line of `headers` starts with a space or tab.
 bool hasFoldedLine(std::string_view headers) {
     return headers.starts_with(' ') || headers.starts_with('\t') ||
            headers.find("\r\n ") != std::string_view::npos ||
            headers.find("\r\n\t") != std::string_view::npos;
-}
-
-/// \brief The header `name` (any case) in `headers`, lines separated by "\r\n".
-/// \detail Spaces and tabs between a name and its colon are ignored, and so is a line without a
-///   colon.
-/// \pre No line starts with a space or tab (hasFoldedLine).
-HeaderMatch findHeader(std::string_view headers, std::string_view name) {
-    HeaderMatch match;
-    while (!headers.empty()) {
-        std::size_t const line_end = headers.find("\r\n");
-        std::string_view const line = headers.substr(0, line_end);
-        headers =
-            line_end == std::string_view::npos ? std::string_view{} : headers.substr(line_end + 2);
-        std::size_t const colon = line.find(':');
-        if (colon == std::string_view::npos) continue;
-        if (!equalsIgnoringCase(trimmed(line.substr(0, colon)), name)) continue;
-        ++match.count;
-        match.value = trimmed(line.substr(colon + 1));
-    }
-    return match;
 }
 
 /// \brief True when `host` is `127.0.0.1` or `localhost` (any case), alone or followed by `:` and
@@ -75,14 +52,51 @@ bool isOriginOfHost(std::string_view origin, std::string_view host) {
            equalsIgnoringCase(origin.substr(k_scheme.size()), host);
 }
 
+/// \brief The value of the one `Host` header when it names this machine; nullopt when it does not,
+///   when there is none or more than one, or when a line of `headers` is folded.
+std::optional<std::string_view> loopbackHost(std::string_view headers) {
+    if (hasFoldedLine(headers)) return std::nullopt;
+    HeaderMatch const host = findHeader(headers, "host");
+    if (host.count != 1 || !isLoopbackHost(host.value)) return std::nullopt;
+    return host.value;
+}
+
 }  // namespace
 
+/// \brief The last occurrence of a header and how many there are; see the header.
+HeaderMatch findHeader(std::string_view headers, std::string_view name) {
+    HeaderMatch match;
+    while (!headers.empty()) {
+        std::size_t const line_end = headers.find("\r\n");
+        std::string_view const line = headers.substr(0, line_end);
+        headers =
+            line_end == std::string_view::npos ? std::string_view{} : headers.substr(line_end + 2);
+        std::size_t const colon = line.find(':');
+        if (colon == std::string_view::npos) continue;
+        if (!equalsIgnoringCase(trimmed(line.substr(0, colon)), name)) continue;
+        ++match.count;
+        match.value = trimmed(line.substr(colon + 1));
+    }
+    return match;
+}
+
 bool isOwnPanelRequest(std::string_view headers) {
-    if (hasFoldedLine(headers)) return false;
-    HeaderMatch const host = findHeader(headers, "host");
-    if (host.count != 1 || !isLoopbackHost(host.value)) return false;
+    std::optional<std::string_view> const host = loopbackHost(headers);
+    if (!host) return false;
     HeaderMatch const origin = findHeader(headers, "origin");
-    return origin.count == 0 || (origin.count == 1 && isOriginOfHost(origin.value, host.value));
+    return origin.count == 0 || (origin.count == 1 && isOriginOfHost(origin.value, *host));
+}
+
+std::optional<std::string_view> panelPageOrigin(std::string_view headers,
+                                                std::uint16_t panel_port) {
+    if (!loopbackHost(headers)) return std::nullopt;
+    HeaderMatch const origin = findHeader(headers, "origin");
+    std::string const port = ":" + std::to_string(panel_port);
+    if (origin.count != 1 || !(isOriginOfHost(origin.value, "127.0.0.1" + port) ||
+                               isOriginOfHost(origin.value, "localhost" + port))) {
+        return std::nullopt;
+    }
+    return origin.value;
 }
 
 }  // namespace unbound

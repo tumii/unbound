@@ -19,18 +19,25 @@
 #include <vector>
 
 #include "src/unbound/config/loadout_config.hpp"
+#include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/look_at.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/viewer_stage.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 // app/model_shot.hpp's pure parts: the one-agent world the shot draws, the held look and the
@@ -412,6 +419,149 @@ TEST(BuildModelShotWorldTest, TheFlagsTeamIsIndependentOfTheAgentsTeam) {
     ASSERT_EQ(world.flags.size(), 1U);
     EXPECT_EQ(world.agents[0].spawn.team_id, 2);
     EXPECT_EQ(world.flags[0].spawn.team_id, 1);
+}
+
+TEST(BuildModelShotWorldTest, AnExplicitIdIsTheAgentsAndTheFlagHolders) {
+    ModelShotSpec spec;
+    spec.flag_team = 2;
+    for (std::uint64_t const id : {std::uint64_t{1}, std::uint64_t{7}, std::uint64_t{1} << 40}) {
+        WorldState const world = buildModelShotWorld(spec, id);
+        ASSERT_EQ(world.agents.size(), 1U);
+        ASSERT_EQ(world.flags.size(), 1U);
+        EXPECT_EQ(world.agents[0].spawn.agent_id, id);
+        EXPECT_EQ(world.flags[0].live.phase, FlagPhase::k_carried);
+        EXPECT_EQ(world.flags[0].live.holder, id);
+    }
+}
+
+// --- modelShotCameraIfDefined ---
+
+TEST(ModelShotCameraIfDefinedTest, IsTheCameraOfPointsFarApart) {
+    ModelShotSpec spec;
+    spec.look_yaw_deg = 70.0;
+    spec.camera_at = {500.0, 2500.0, 1600.0};
+    PlayerState const agent = buildModelShotWorld(spec).agents.at(0);
+    std::optional<CameraPose> const camera = modelShotCameraIfDefined(spec, agent);
+    ASSERT_TRUE(camera.has_value());
+    expectPoseEq(modelShotCamera(spec, agent), *camera);
+}
+
+TEST(ModelShotCameraIfDefinedTest, IsEmptyForPointsLessThanAMillimetreApart) {
+    ModelShotSpec spec;
+    spec.camera_at = {0.5, 0.0, 1000.0};
+    spec.look_at = {0.0, 0.0, 1000.0};
+    PlayerState const agent = buildModelShotWorld(spec).agents.at(0);
+    EXPECT_FALSE(modelShotCameraIfDefined(spec, agent).has_value());
+    spec.camera_at = spec.look_at;
+    EXPECT_FALSE(modelShotCameraIfDefined(spec, agent).has_value());
+}
+
+// --- modelShotScene ---
+
+/// \brief The scene of `spec`'s unstepped world, `offset_ns` after its tick.
+FrameScene sceneOf(ModelShotSpec const& spec, std::int64_t offset_ns = 0) {
+    WorldState const world = buildModelShotWorld(spec);
+    return modelShotScene(spec, world, WorldPresentation{}, toNanos(world.tick) + offset_ns,
+                          modelShotCamera(spec, world.agents.at(0)), ColorPalette{});
+}
+
+bool sameColor(RenderColor const& a, RenderColor const& b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+TEST(ModelShotSceneTest, TheOnlyAgentIsTheEgoInTheThirdPersonViewFromTheCamera) {
+    ModelShotSpec spec;
+    spec.suit = suit::SuitType::k_heavy;
+    spec.team = 2;
+    WorldState const world = buildModelShotWorld(spec, 42);
+    CameraPose const camera = modelShotCamera(spec, world.agents.at(0));
+    FrameScene const scene =
+        modelShotScene(spec, world, WorldPresentation{}, 0, camera, ColorPalette{});
+    EXPECT_TRUE(scene.ego_has_body);
+    EXPECT_EQ(scene.ego.spawn.agent_id, 42U);
+    EXPECT_EQ(scene.ego.spawn.suit_type, suit::SuitType::k_heavy);
+    EXPECT_EQ(scene.ego.spawn.team_id, 2);
+    EXPECT_QUANTITY_EQ(world.agents[0].live.body.position.x, scene.ego.live.body.position.x);
+    EXPECT_QUANTITY_EQ(world.agents[0].live.body.position.y, scene.ego.live.body.position.y);
+    EXPECT_QUANTITY_EQ(world.agents[0].live.body.position.z, scene.ego.live.body.position.z);
+    EXPECT_TRUE(scene.agents.empty());
+    EXPECT_EQ(scene.view_mode, ViewMode::k_third);
+    ASSERT_TRUE(scene.camera_override.has_value());
+    expectPoseEq(camera, *scene.camera_override);
+    EXPECT_TRUE(scene.flags.empty());
+}
+
+TEST(ModelShotSceneTest, SuitModelArmourAndGenderAreTheSpecs) {
+    struct Case {
+        char const* word;
+        render::SuitModel model;
+    };
+    for (Case const c :
+         {Case{"capsule", render::SuitModel::k_capsule}, Case{"body", render::SuitModel::k_body},
+          Case{"mesh", render::SuitModel::k_mesh}}) {
+        ModelShotSpec spec;
+        spec.suit_model = c.word;
+        EXPECT_EQ(sceneOf(spec).suit_model, c.model) << c.word;
+    }
+    for (bool const armour : {true, false}) {
+        ModelShotSpec spec;
+        spec.mesh_armor = armour;
+        EXPECT_EQ(sceneOf(spec).mesh_armor, armour);
+    }
+    for (Gender const gender : {Gender::k_male, Gender::k_female}) {
+        ModelShotSpec spec;
+        spec.gender = gender;
+        EXPECT_EQ(sceneOf(spec).ego_gender, gender);
+    }
+}
+
+TEST(ModelShotSceneTest, BodyColorFeedsThePlayerRoleAndEffectColorTheEffectRole) {
+    ModelShotSpec spec;
+    RenderAgentColors const plain = sceneOf(spec).ego_colors;
+
+    spec.body_color = {200, 10, 30};
+    RenderAgentColors const body = sceneOf(spec).ego_colors;
+    EXPECT_FALSE(sameColor(body.player, plain.player));
+    EXPECT_TRUE(sameColor(body.effect, plain.effect));
+    EXPECT_TRUE(sameColor(body.team, plain.team));
+
+    spec = ModelShotSpec{};
+    spec.effect_color = {200, 10, 30};
+    RenderAgentColors const effect = sceneOf(spec).ego_colors;
+    EXPECT_FALSE(sameColor(effect.effect, plain.effect));
+    EXPECT_TRUE(sameColor(effect.player, plain.player));
+    EXPECT_TRUE(sameColor(effect.team, plain.team));
+}
+
+TEST(ModelShotSceneTest, TheWorldsFlagIsInTheScene) {
+    for (int const team : {1, 2}) {
+        ModelShotSpec spec;
+        spec.flag_team = team;
+        FrameScene const scene = sceneOf(spec);
+        ASSERT_EQ(scene.flags.size(), 1U);
+        EXPECT_EQ(scene.flags[0].spawn.team_id, team);
+        EXPECT_EQ(scene.flags[0].live.phase, FlagPhase::k_carried);
+        EXPECT_EQ(scene.flags[0].live.holder, scene.ego.spawn.agent_id);
+    }
+}
+
+TEST(ModelShotSceneTest, TheSnapshotIsTheTicksTimeAndThePoseTheGivenOne) {
+    ModelShotSpec const spec;
+    WorldState world = buildModelShotWorld(spec);
+    world.tick = tickFromNanos(3 * k_physics_tick_ns);
+    CameraPose const camera = modelShotCamera(spec, world.agents.at(0));
+    for (std::int64_t const offset : {std::int64_t{0}, k_physics_tick_ns / 3, k_physics_tick_ns}) {
+        std::int64_t const now = toNanos(world.tick) + offset;
+        FrameScene const scene =
+            modelShotScene(spec, world, WorldPresentation{}, now, camera, ColorPalette{});
+        EXPECT_EQ(scene.snapshot_ns, toNanos(world.tick));
+        EXPECT_EQ(scene.pose_ns, now);
+        EXPECT_EQ(scene.now_ns, now);
+    }
+}
+
+TEST(ModelShotSceneTest, AReplacedSuitLeavesNoDebris) {
+    EXPECT_FALSE(sceneOf(ModelShotSpec{}).death_debris);
 }
 
 // --- modelShotSpecError ---

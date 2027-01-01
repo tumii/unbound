@@ -2,6 +2,9 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace unbound {
@@ -22,5 +25,31 @@ namespace unbound {
 ///   re-pointed at 127.0.0.1 (DNS rebinding) fails the first one. A cross-origin GET without an
 ///   Origin passes: the caller must not change anything on a GET. Pure.
 [[nodiscard]] bool isOwnPanelRequest(std::string_view headers);
+
+/// \brief The `Origin` of a request that a page of the panel on `panel_port` sent to another
+///   loopback server, or nullopt for a request from anywhere else.
+/// \detail `headers` as for isOwnPanelRequest, and read by the same rules (case, blanks, lines
+///   without a colon, folded lines). A value only when both hold:
+///   - Exactly one `Host` header, whose value is `127.0.0.1` or `localhost` (any case), optionally
+///     followed by `:` and one or more digits. The port is not compared with anything.
+///   - Exactly one `Origin` header, equal (any case) to "http://127.0.0.1:<panel_port>" or
+///     "http://localhost:<panel_port>", the port in plain decimal.
+///   The value is returned as it was sent, without the blanks around it. A request without an
+///   `Origin` gives nullopt. The view points into `headers`. Pure.
+[[nodiscard]] std::optional<std::string_view> panelPageOrigin(std::string_view headers,
+                                                              std::uint16_t panel_port);
+
+/// \brief How often a header occurs, and the value of its last occurrence without the blanks
+///   around it (empty when it does not occur). The view points into the searched text.
+struct HeaderMatch {
+    std::size_t count = 0;
+    std::string_view value;
+};
+
+/// \brief The header `name` (any case) in `headers`, read by isOwnPanelRequest's rules for names,
+///   blanks and lines without a colon.
+/// \detail A folded line is read as a line of its own; the two guards above refuse a request that
+///   has one. Pure.
+[[nodiscard]] HeaderMatch findHeader(std::string_view headers, std::string_view name);
 
 }  // namespace unbound

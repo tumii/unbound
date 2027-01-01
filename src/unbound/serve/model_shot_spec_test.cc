@@ -10,6 +10,8 @@
 #include <variant>
 #include <vector>
 
+#include "unbound/common/gender.hpp"
+
 // serve/model_shot_spec.hpp: the model shot's text form (the panel's body) and argv form (the
 // child's flags), both checked against the header's key table and its verbatim error strings.
 namespace unbound {
@@ -37,6 +39,7 @@ ModelShotSpec everyFieldChanged() {
     spec.suit = suit::SuitType::k_heavy;
     spec.suit_model = "capsule";
     spec.mesh_armor = false;
+    spec.gender = Gender::k_female;
     spec.loadout_tokens[4] = "chaingun_l";
     spec.in_hand = ModelInHand::k_weapon_4;
     spec.team = 1;
@@ -61,6 +64,7 @@ TEST(ParseModelShotTextTest, DefaultsMatchTheKeyTable) {
     EXPECT_EQ(spec.suit, suit::SuitType::k_medium);
     EXPECT_EQ(spec.suit_model, "mesh");
     EXPECT_TRUE(spec.mesh_armor);
+    EXPECT_EQ(spec.gender, Gender::k_male);
     for (std::string const& token : spec.loadout_tokens) EXPECT_EQ(token, "default");
     EXPECT_EQ(spec.in_hand, ModelInHand::k_default);
     EXPECT_EQ(spec.team, 0);
@@ -79,6 +83,7 @@ TEST(ParseModelShotTextTest, EveryKeySetsItsField) {
         "suit = heavy\n"
         "suit_model = body\n"
         "mesh_armor = false\n"
+        "gender = female\n"
         "melee = shock_baton\n"
         "weapon_1 = none\n"
         "weapon_2 = a\n"
@@ -101,6 +106,7 @@ TEST(ParseModelShotTextTest, EveryKeySetsItsField) {
     EXPECT_EQ(spec.suit, suit::SuitType::k_heavy);
     EXPECT_EQ(spec.suit_model, "body");
     EXPECT_FALSE(spec.mesh_armor);
+    EXPECT_EQ(spec.gender, Gender::k_female);
     EXPECT_EQ(spec.loadout_tokens,
               (std::array<std::string, 9>{"shock_baton", "none", "a", "b_2", "chaingun_l", "weapon",
                                           "bouncy", "explosive", "railgun"}));
@@ -172,6 +178,16 @@ TEST(ParseModelShotTextTest, OnlyTheLowercaseTeamWordsAreValid) {
 
 TEST(ParseModelShotTextTest, MercIsNotAFlagWord) {
     EXPECT_EQ(parseError("flag = merc"), "line 1: invalid flag 'merc'");
+}
+
+TEST(ParseModelShotTextTest, GenderWords) {
+    EXPECT_EQ(parsedOk("gender = male").gender, Gender::k_male);
+    EXPECT_EQ(parsedOk("gender = female").gender, Gender::k_female);
+    EXPECT_EQ(parsedOk("suit = light").gender, Gender::k_male) << "a missing key";
+    EXPECT_EQ(parseError("gender = Male"), "line 1: invalid gender 'Male'");
+    EXPECT_EQ(parseError("gender ="), "line 1: invalid gender ''");
+    EXPECT_EQ(parseError("gender = other"), "line 1: invalid gender 'other'");
+    EXPECT_EQ(parseError("gender = male\ngender = female"), "duplicate key 'gender'");
 }
 
 TEST(ParseModelShotTextTest, InHandWords) {
@@ -324,7 +340,7 @@ std::vector<std::string> withOut(std::vector<std::string> args, std::string cons
 TEST(ModelShotArgsTest, ADefaultSpecRoundTrips) {
     ModelShotSpec const spec;
     std::vector<std::string> const args = modelShotArgs(spec);
-    EXPECT_EQ(args.size(), 44U);
+    EXPECT_EQ(args.size(), 46U);
     auto const parsed = parseModelShotArgs(withOut(args, "/tmp/x.png"));
     ASSERT_TRUE((std::holds_alternative<SpecAndOut>(parsed))) << std::get<std::string>(parsed);
     auto const& [back, out] = std::get<SpecAndOut>(parsed);
@@ -342,46 +358,30 @@ TEST(ModelShotArgsTest, ASpecWithEveryFieldChangedRoundTrips) {
 
 TEST(ModelShotArgsTest, FlagsComeInTableOrderAndNeverIncludeOut) {
     std::vector<std::string> const args = modelShotArgs(everyFieldChanged());
-    ASSERT_EQ(args.size(), 44U);
-    std::vector<std::string> const keys = {"suit",
-                                           "suit_model",
-                                           "mesh_armor",
-                                           "melee",
-                                           "weapon_1",
-                                           "weapon_2",
-                                           "weapon_3",
-                                           "weapon_4",
-                                           "arm_item",
-                                           "grenade_chassis",
-                                           "grenade_payload",
-                                           "arm_weapon",
-                                           "in_hand",
-                                           "team",
-                                           "flag",
-                                           "body_color",
-                                           "effect_color",
-                                           "look_yaw",
-                                           "look_pitch",
-                                           "camera_at",
-                                           "look_at",
-                                           "settle_ms"};
+    ASSERT_EQ(args.size(), 46U);
+    std::vector<std::string> const keys = {
+        "suit",       "suit_model", "mesh_armor", "gender",   "melee",           "weapon_1",
+        "weapon_2",   "weapon_3",   "weapon_4",   "arm_item", "grenade_chassis", "grenade_payload",
+        "arm_weapon", "in_hand",    "team",       "flag",     "body_color",      "effect_color",
+        "look_yaw",   "look_pitch", "camera_at",  "look_at",  "settle_ms"};
     for (std::size_t i = 0; i < keys.size(); ++i) EXPECT_EQ(args[2 * i], "--" + keys[i]);
     for (std::string const& a : args) EXPECT_NE(a, "--out");
 }
 
 TEST(ModelShotArgsTest, ValuesUseTheDocumentedSpelling) {
     std::vector<std::string> const args = modelShotArgs(everyFieldChanged());
-    ASSERT_EQ(args.size(), 44U);
+    ASSERT_EQ(args.size(), 46U);
     EXPECT_EQ(args[1], "heavy");
     EXPECT_EQ(args[3], "capsule");
     EXPECT_EQ(args[5], "false");
-    EXPECT_EQ(args[15], "chaingun_l");
-    EXPECT_EQ(args[25], "weapon_4");
-    EXPECT_EQ(args[27], "core");
-    EXPECT_EQ(args[29], "deep");
-    EXPECT_EQ(args[31], "12AB0F");
-    EXPECT_EQ(args[33], "FE0180");
-    EXPECT_EQ(args[43], "4990");
+    EXPECT_EQ(args[7], "female");
+    EXPECT_EQ(args[17], "chaingun_l");
+    EXPECT_EQ(args[27], "weapon_4");
+    EXPECT_EQ(args[29], "core");
+    EXPECT_EQ(args[31], "deep");
+    EXPECT_EQ(args[33], "12AB0F");
+    EXPECT_EQ(args[35], "FE0180");
+    EXPECT_EQ(args[45], "4990");
 }
 
 TEST(ParseModelShotArgsTest, FlagsInAnyOrderAndMissingKeysKeepDefaults) {
@@ -458,6 +458,29 @@ TEST(ModelShotArgsTest, EveryTeamAndFlagCombinationRoundTrips) {
                 << std::get<std::string>(parsed);
             EXPECT_EQ(std::get<SpecAndOut>(parsed).first, spec) << int{team} << " " << flag;
         }
+    }
+}
+
+TEST(ParseModelShotArgsTest, GenderFollowsTheSameRules) {
+    auto const parsed = parseModelShotArgs({"--gender", "female", "--out", "x.png"});
+    ASSERT_TRUE((std::holds_alternative<SpecAndOut>(parsed))) << std::get<std::string>(parsed);
+    EXPECT_EQ(std::get<SpecAndOut>(parsed).first.gender, Gender::k_female);
+    EXPECT_EQ(argsError({"--gender", "Male", "--out", "x.png"}), "invalid gender 'Male'");
+    EXPECT_EQ(argsError({"--gender", "", "--out", "x.png"}), "invalid gender ''");
+    EXPECT_EQ(argsError({"--gender", "other", "--out", "x.png"}), "invalid gender 'other'");
+    EXPECT_EQ(argsError({"--gender", "male", "--gender", "male", "--out", "x.png"}),
+              "duplicate flag '--gender'");
+}
+
+TEST(ModelShotArgsTest, EveryGenderRoundTrips) {
+    for (Gender const gender : {Gender::k_male, Gender::k_female}) {
+        ModelShotSpec spec;
+        spec.gender = gender;
+        std::vector<std::string> const args = modelShotArgs(spec);
+        EXPECT_EQ(argValue(args, "gender"), genderName(gender));
+        auto const parsed = parseModelShotArgs(withOut(args, "x"));
+        ASSERT_TRUE((std::holds_alternative<SpecAndOut>(parsed))) << std::get<std::string>(parsed);
+        EXPECT_EQ(std::get<SpecAndOut>(parsed).first, spec);
     }
 }
 

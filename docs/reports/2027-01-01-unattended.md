@@ -1,8 +1,19 @@
 # Unattended run, from 2027-01-01
 
-Next: D8, O14
+Next: D8, O15
 
 The developer went unattended after the spawn marker merge. His words: coordinate with the capture zones planner for new plans (tell it when parts of its runway merged), and with the visual fidelity session when a calm machine is needed; he hopes no large smoke run is needed soon.
+
+## Resume here (cold start, updated 2027-01-01 about 19:50)
+
+Usage is nearly spent until about 22:00; the developer wants no parallel agents before the reset. He allows the whole machine (pass 16 jobs on the command line; `.bazelrc.local` still says half); the visual fidelity session `free-12-21` is paused and has nothing running.
+
+1. Done: the model viewer engine is merged into `main` (entry under Plans).
+2. Done: the second capture zones cleanup is merged into `feature/capture-zones`; every piece of that branch is in.
+3. Next, one after the other: the capture zones branch end (runway, "Resume here": `main` merged in again, docs reconciliation, new `k_game_versions` row, cloud gate with smoke, the developer's word for the merge into `main`) and `PLAN-model-viewer-page.md`.
+4. `feature/hud-editor` exists (worktree `hud-editor`) and waits for its runway from `planner-12-31-aux`. `PLAN-shadow-edges.md` waits until visual fidelity is in `main` (O8).
+
+Test rule: `bazel test --config=quiet //...`, cached; smoke only at a series end.
 
 ## Decisions taken without the developer
 
@@ -16,10 +27,10 @@ The developer went unattended after the spawn marker merge. His words: coordinat
 
 ## Open points for the developer
 
-- O1 `feature/capture-zones` needs `main` merged in before its end. The merge changes files under `.claude/skills`, which my sandbox keeps read-only, and I may not go around that. One command from the repo root does it, when no agent works on that branch: `git -C .claude/worktrees/capture-zones merge main`. All pieces but the second cleanup are in and no agent works there now, so this is the best moment for it; conflicts in `docs/STATUS.md` and `server/game_host.hpp` are mine to resolve.
+- O1 Done: the developer merged `main` into `feature/capture-zones`; the conflicts are resolved (80c53ee99, unit stage 1230 of 1230, the other three gates green).
 - O2 To playtest: P-HUD-68, the large scoreboard on Shift+Tab, with game version 2653C on every machine.
 - O3 The last debt-critic audit was on 2026-12-06, more than two weeks ago; I can run one on your word.
-- O4 The finished worktrees of the capture-zones pieces cannot be removed without force: the sandbox left an empty `.vscode` in each. Nothing in them is needed, both branches are merged. `git worktree remove --force .claude/worktrees/agent-ad4ab5f33d2cfff1b` and the same for `agent-a41016a8ec4836ceb`, `agent-a0b1c5a002aceefaa`, `agent-af6af395d24f30d31`, `agent-a3101622ff91d429f`, `agent-a394d367437b5936f`, `agent-a3d5ea5092fe478ce`, `agent-a536992931f886d05`, `agent-aa106f42a6eb1cc1f`, `agent-ac2dc064d4619ff7d` and `agent-a47f454a74b59f0a6`; later ones are added here.
+- O4 Done: the developer removed the eleven finished worktrees.
 - O5 Answered, as the planner recorded it in the runway: every player sees a neutral side base on the spawn screen in grey, and the look (4c to 4e) runs with the `normal` pair.
 - O6 The tester's path guard refuses grep on headers and test files too; the tester of piece 4 went around it once with a small script (its report: one header and test files, no implementation) and disclosed it. The developer may want to let the guard allow searches of headers and tests.
 - O7 Which branch reaches `main` first, visual fidelity or capture zones? The second one joins the renderers; the visual fidelity session offers to do that. Recommended: visual fidelity first.
@@ -28,7 +39,8 @@ The developer went unattended after the spawn marker merge. His words: coordinat
 - O10 The capture-zones planner settled four small questions by default; they hold unless the developer objects: a side base is hidden from players in team modes that cannot capture it (spectators see it); the bake refuses a mirrored spawn zone linked to a side base; a joiner with a delayed view may learn a side base's owner through spawn requests; the spawn screen may open about 300 ms late when a loss ends a client's very first spawn wait. The cleanup is two plans; the second one needs the merge of O1.
 - O11 The model viewer engine is implemented, tested (1223/1223) and reviewed on `worktree-agent-ab00b33a03b3ecfdb` (7b775e84e), but not merged: it takes 27 to 32 s to start on a busy machine and the plan's gate allows 10 s. 23 s of that build the nine male suits with backpack; `--model-shot` on `main` starts equally slowly. Sent to the planner as BLOCKED; the timing gate has not run yet. On the visual fidelity branch the same suit build takes 0.25 s and a whole scene viewer start 6 s (its own measurement), and the planner reports the developer's decision: accept the long start behind a loading text, limit 60 s until that branch is in `main`, then 10 s again. Next: the engine takes over the new limits, then the timing gate.
 - O12 The engine's coder deleted `/tmp/claude-1000/o`, a file it had not created. Older agents used that path for scratch output on 22 and 23 December; whose file it was is not known, and it cannot be restored.
-- O13 The capture zones planner passed on the developer's wish that the orchestrator merges `main` into the branch and removes stray worktrees. Both are left undone. The merge writes `.claude/skills/coder-contract` and `reviewer-contract`, which the sandbox protects; the ten finished worktrees of O4 are merged and clean except for the `.vscode` placeholder, which only a forced removal gets past. `agent-afc66835bef73bd18` is merged into `main` and clean, but not from this session. All other worktrees hold unmerged or uncommitted work.
+- O13 Done with O1 and O4. Still open: `agent-afc66835bef73bd18` is merged into `main` and clean, but not from this session; the other old worktrees hold unmerged or uncommitted work.
+- O14 One check for you: the new tests for a lost spawn pick in a duel (host and client) should fail without the fix. The tester's guard blocked the temporary edit that shows it, so it was not run. To run it: in `src/unbound/session/session_agent.cpp` let `pickStillUsable` return true, run `//src/unbound/session:side_base_session_test`, expect three failures ("AfterADeathInADuelsWarmup..." with a lost pick), then undo the edit. Also yours: the worktrees `agent-ab00b33a03b3ecfdb` and `agent-a6527f845c8d06f7e` are merged, but git refuses to remove them because of an empty `.vscode` placeholder of the sandbox (`git worktree remove --force` takes them).
 
 ## Plans
 
@@ -129,3 +141,26 @@ The bake now refuses side base maps that cannot work (a mirrored spawn zone on a
 MERGED 9aefaa74e into the feature branch, tree equal to the reviewed one: unit stage green (1226), the other three gates green; the map editor's browser check, run by me outside the sandbox: 189 checks, 0 failed. Smoke deferred to the branch end.
 Checklist (on the branch): STATUS unchanged (names no bake rule); status/maps.md touched (flag zones); issues unchanged (leftovers in the runway); PLAYTEST, KEYS unchanged; MAP unchanged (no header added or moved); plan deleted, runway state rewritten; worktree: O4.
 Runs: coder_low 89 calls, 99 min; tester 37, 7 min; reviewer_low 21, 2 min; 35 files.
+
+### Model viewer engine
+
+`--model-view` starts one hidden client that answers each request with a finished picture of a living suit; no page uses it yet. The start takes about 27 s and the limit is 60 s until the suits are baked (27-01-01-07). The timing gate passed on both GPUs on a quiet machine:
+
+| Measure | igpu (7800X3D) | dgpu (RX 7700 XT) | Limit |
+|---|---|---|---|
+| boot | 26,388 ms | 26,100 ms | 60,000 |
+| orbit | 7.59 ms | 4.71 ms | 33.3 |
+| switch | 7.11 ms | 4.55 ms | 33.3 |
+| change | 11.05 ms | 9.34 ms | 500 |
+| memory | 0.00 MB | 0.00 MB | 100 |
+
+MERGED 4e6e5ea91; unit stage green (1223 tests pass), the other three gates green. No smoke coverage (D2).
+Checklist: STATUS unchanged (its summary holds); status/config.md touched (live model viewer); issues touched (27-01-01-07 filed, 26-10-18-08 stays open); PLAYTEST unchanged (the plan has no step; 875 open, 0 added, 0 retired); KEYS unchanged; MAP touched (serve, app, tools/bench); plan, worktree and branch removed.
+Runs: 27 files; the agents' counts were not kept.
+
+### Capture zones cleanup, play (feature/capture-zones)
+
+A player whose picked side base is gone is no longer refused once per second after a change to duel, the old map's side bases are forgotten at a map change, and players do not see a side base that the running mode cannot capture. One round for tests and comments: the host and client duel tests did not reach the fix; the new ones let the player die in warmup, but that they fail without the fix was not shown (O14). The review was not repeated, since no code changed.
+MERGED 8812fca93 into the feature branch, tree equal to the tested one: unit stage green (1232), the other three gates green. Smoke deferred to the branch end.
+Checklist (on the branch): STATUS unchanged (its summary holds); status/modes.md touched; issues touched (27-01-01-08 to -11 filed); PLAYTEST, KEYS unchanged; MAP touched (`zone_flag_mode`); plan deleted, runway state rewritten; worktree: O14.
+Runs: coder not kept; tester 96 + 8 calls, 12 + 5 min; reviewer 21, 2 min; 39 files.

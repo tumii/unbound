@@ -89,6 +89,29 @@ TEST(CliArgsTest, ATrailingModelShotSetsTheModeWithNoArgs) {
     EXPECT_TRUE(config.model_shot_args.empty());
 }
 
+// --model-view ends the scan exactly as --model-shot does.
+TEST(CliArgsTest, ModelViewCopiesEveryLaterEntryVerbatim) {
+    unbound::app::NetConfig const config =
+        parse({"--config-dir", "/c", "--model-view", "--panel-port", "9", "--host", "--model-shot",
+               "--ready-file", "r"});
+    EXPECT_EQ(config.mode, unbound::app::NetMode::k_model_view);
+    EXPECT_TRUE(config.explicit_mode);
+    EXPECT_EQ(config.config_dir, "/c");
+    EXPECT_EQ(config.model_view_args,
+              (std::vector<std::string>{"--panel-port", "9", "--host", "--model-shot",
+                                        "--ready-file", "r"}));
+    EXPECT_TRUE(config.model_shot_args.empty());
+    EXPECT_TRUE(parse({}).model_view_args.empty());
+    EXPECT_TRUE(parse({"--model-shot", "--model-view"}).model_view_args.empty());
+}
+
+TEST(CliArgsTest, ATrailingModelViewSetsTheModeWithNoArgs) {
+    unbound::app::NetConfig const config = parse({"--model-view"});
+    EXPECT_EQ(config.mode, unbound::app::NetMode::k_model_view);
+    EXPECT_TRUE(config.explicit_mode);
+    EXPECT_TRUE(config.model_view_args.empty());
+}
+
 // Both binaries read these off the same parse, so they must survive it intact.
 TEST(CliArgsTest, ConfigSelectionFlagsAreCarriedThrough) {
     unbound::app::NetConfig const config =

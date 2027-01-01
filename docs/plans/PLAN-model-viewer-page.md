@@ -1,7 +1,7 @@
 # PLAN-model-viewer-page: the configure page's model tab becomes a live view
 
 Status: ready
-Depends on: `docs/plans/PLAN-model-viewer-engine.md`, merged with its timing gate passed on both GPUs. Do not start before.
+Depends on: nothing open; the model viewer engine (`--model-view`, `docs/status/config.md`) is in `main` and its timing gate passed on both GPUs.
 Pair: normal
 Backlog source: none (asked for by the developer in the planning session of 2027-01-01)
 Concept sources: none (tooling; no concept row is touched)
