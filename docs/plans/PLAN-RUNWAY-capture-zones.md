@@ -61,6 +61,13 @@ Planner defaults, 2027-01-01, told to the developer with plans 4c to 4e; he may 
 22. The mark is `"outline_color": "team"` on a structure (the request's own words) and works for every base, home bases included: the structure belongs to the nearest spawn zone and takes that zone's live team. So a marked home base has its team's colour in every mode.
 23. A side base the enemy owns is not on the spawn screen, like every enemy spawn zone.
 
+Planner defaults for the leftovers marked "Decide", 2027-01-01, told to the developer, no answer yet; he may still change them:
+
+24. In a team mode that cannot capture side bases, players do not see them on the spawn screen; spectators do.
+25. The bake rejects a mirrored spawn zone linked to a flag zone.
+26. A joiner with a delayed view may learn a side base's live owner through spawn requests; accepted.
+27. The spawn screen about 300 ms late, when the loss ends a joined client's very first spawn hold; accepted.
+
 ## Measured facts
 
 No probe so far. Dependents (`bazel query 'rdeps(//..., <target>)' | wc -l`, at 499d64a59):
@@ -118,7 +125,10 @@ What the code already does, so no piece rebuilds it:
    `"outline_color": "team"` on a structure, resolved by the bake to the nearest spawn zone; map format version 3; editor; the three boxes of `ubdev_side_base`. Rebuilds nearly everything and bakes every map again.
 4e. **Team outlines drawn**: `Pair: normal`, needs 4c and 4d. State: merged, plan deleted.
    Marked structures take the live team colour of their base in 3D, the 3D map view and the 2D side view. Adds P-FUNNEL-46. Touches the renderers, as 4c.
-5. **Cleanup**: `PLAN-capture-zones-cleanup.md`, written at the branch end.
+5. **Cleanup, maps and tools**: `PLAN-capture-zones-cleanup-maps.md`, `Pair: low`, needs 4e. State: ready; can run before `main` is merged in.
+   Bake errors for side bases that cannot work, the route runner, scene tools, the editor check.
+5b. **Cleanup, play**: `PLAN-capture-zones-cleanup.md`, `Pair: normal`, needs `main` merged into the branch (the developer runs that merge). State: ready.
+   A lost pick after a mode change, the old map's zones after a map change, side bases hidden in team modes that cannot capture them. Names three issue files for the orchestrator to file.
 
 ## Branch state (orchestrator)
 
@@ -129,11 +139,11 @@ What the code already does, so no piece rebuilds it:
 
 ## In flight (orchestrator)
 
-None. The cleanup plan is asked for from the planner.
+None. Both cleanup plans are ready and wait for the build slot.
 
 ## Resume here (orchestrator)
 
-Order: the developer merges `main` in (below), best before the cleanup coder starts; then the cleanup plan; then the branch end. The visual fidelity session (`free-12-21`) offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`). The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
+Order: the developer merges `main` in (below), best while no agent works here; `PLAN-capture-zones-cleanup-maps.md`, which can run before that merge; `PLAN-capture-zones-cleanup.md`, which needs it; then the branch end. The visual fidelity session (`free-12-21`) offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`). The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
 `main` is not merged in yet: the merge touches `.claude/skills`, which the sandbox protects, so the developer runs `git -C .claude/worktrees/capture-zones merge main`. Until then the branch's agent files still name the older smoke rule, so briefs state the test rule themselves: `bazel test --config=quiet //...` (cached), no smoke. Piece 2 overlaps `main` in `unbound/state/BUILD.bazel` only.
 
 ## Leftovers for the cleanup plan (orchestrator)
