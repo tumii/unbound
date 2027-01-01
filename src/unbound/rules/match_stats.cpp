@@ -22,6 +22,7 @@
 #include "src/unbound/rules/stats.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/kinematics/flag.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/flag.hpp"
@@ -51,11 +52,12 @@ void credit(MatchStatsTracker& tracker, StatsStepInputs const& in, std::uint64_t
     for (MatchStatsTable* table : tablesOf(tracker)) table->rows[id].extra_points_milli += milli;
 }
 
-/// \brief Step 0b of foldMatchStatsStep: remembers who holds an enemy flag in `world` now.
+/// \brief Step 0b of foldMatchStatsStep: remembers who holds an enemy flag in `world` now (never a
+///   zone flag).
 void foldCarry(StatsMemory& memory, StatsStepInputs const& in, WorldState const& world,
                TickPoint now) {
     for (FlagState const& flag : world.flags) {
-        if (flag.live.phase != FlagPhase::k_carried) continue;
+        if (isZoneFlag(flag) || flag.live.phase != FlagPhase::k_carried) continue;
         if (flag.spawn.team_id == teamOf(in.match, flag.live.holder)) continue;
         memory.last_carry[flag.live.holder] = now;
     }
@@ -94,14 +96,14 @@ double distanceMm(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const&
     return std::sqrt((x * x) + (y * y) + (z * z));
 }
 
-/// \brief Whether `position` is within k_near_flag_radius of some flag of `in.before` that
-///   `team_matches` accepts by its team id.
+/// \brief Whether `position` is within k_near_flag_radius of some flag of `in.before`, zone
+///   flags left out, that `team_matches` accepts by its team id.
 template <typename TeamPredicate>
 bool nearFlag(StatsStepInputs const& in, Vec3Point<ExactLength> const& position,
               TeamPredicate team_matches) {
     double const radius = k_near_flag_radius.numerical_value_in(mm);
     return std::ranges::any_of(in.before.flags, [&](FlagState const& flag) {
-        return team_matches(flag.spawn.team_id) &&
+        return !isZoneFlag(flag) && team_matches(flag.spawn.team_id) &&
                distanceMm(position, flag.live.position) <= radius;
     });
 }
@@ -130,14 +132,16 @@ void mergeHighlight(StatHighlight& into, StatHighlight const& from, bool larger)
     if (!into.set || (larger ? from.value > into.value : from.value < into.value)) into = from;
 }
 
-/// \brief The index of the flag a FlagEvent names (see foldMatchStatsStep step 4), or empty.
+/// \brief The index of the flag a FlagEvent without a zone names (see foldMatchStatsStep step 4),
+/// or
+///   empty; never a zone flag.
 std::optional<std::size_t> flagIndexOf(StatsStepInputs const& in, FlagEvent const& event) {
     std::optional<std::size_t> fallback;
     std::size_t const count = std::min(in.before.flags.size(), in.after.flags.size());
     for (std::size_t i = 0; i < count; ++i) {
         FlagState const& before = in.before.flags[i];
         FlagState const& after = in.after.flags[i];
-        if (after.spawn.team_id != event.flag_team) continue;
+        if (isZoneFlag(after) || after.spawn.team_id != event.flag_team) continue;
         if (!fallback.has_value()) fallback = i;
         bool matches = false;
         switch (event.kind) {
@@ -373,9 +377,10 @@ void foldPass(MatchStatsTracker& tracker, StatsStepInputs const& in, FlagEvent c
     last.reset();
 }
 
-/// \brief Step 4 of foldMatchStatsStep: every flag event.
+/// \brief Step 4 of foldMatchStatsStep: every flag event of a flag that captures no zone.
 void foldFlags(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint now) {
     for (FlagEvent const& event : in.events.flags) {
+        if (event.zone_index != k_flag_no_zone) continue;
         std::optional<std::size_t> const index = flagIndexOf(in, event);
         if (!index.has_value()) continue;
         if (tracker.memory.flag_runs.size() <= *index) tracker.memory.flag_runs.resize(*index + 1);

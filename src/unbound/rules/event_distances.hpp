@@ -18,7 +18,8 @@ namespace unbound {
 /// \brief What the server remembers between steps to measure event distances.
 struct EventOrigins {
     std::map<std::uint64_t, Vec3Point<ExactLength>> round_muzzle;  ///< projectile id -> muzzle
-    /// Indexed by flag team id: where that flag's last throw started, while it is still out.
+    /// Indexed by flag team id: where that flag's last throw started, while it is still out. Never
+    /// a flag that captures a zone.
     std::array<std::optional<Vec3Point<ExactLength>>, k_max_teams + 1> flag_throw;
 };
 
@@ -42,6 +43,7 @@ struct StepDistances {
 ///      D, `D.projectile_id == 0`, or the id has no entry.
 ///   4. `flag_mm[i]` for `events.flags[i]`, in list order, each event also updating the memory
 ///      of its `flag_team` (a `flag_team > k_max_teams` gives 0 and changes nothing):
+///      - an event with a `zone_index` other than `k_flag_no_zone` gives 0 and changes no memory.
 ///      - k_thrown: 0; `flag_throw[flag_team]` = the thrower's position, or cleared when the
 ///        thrower is in neither world.
 ///      - k_grabbed with origin k_air: the distance from `flag_throw[flag_team]` to the
@@ -49,7 +51,7 @@ struct StepDistances {
 ///        grabber is in either world, else 0; then the entry is cleared.
 ///      - k_returned with an origin other than k_timer: the distance from that flag's
 ///        `live.position` in `before` to its `spawn.stand`; 0 when `before` has no flag of
-///        that team; then the entry is cleared.
+///        that team that captures no zone; then the entry is cleared.
 ///      - every other flag event: 0; the entry is cleared.
 ///   So a throw and its catch in two different steps measure the pass; a round keeps its
 ///   muzzle through the step in which it ends. Pure apart from `origins`.

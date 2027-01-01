@@ -72,7 +72,9 @@ struct StatsStepInputs {
 ///   k_flex when x is missing; "credit(x, m)" = `extra_points_milli += m` on x's row of both
 ///   tables. Credits (steps 2g, 4a+, 4b+, 5c) happen only while `in.roles` is set, and a credit
 ///   of 0 creates no row; spot points (3b) are paid either way; every memory rule applies either
-///   way. In this order:
+///   way. Zone flags (`isZoneFlag`, kinematics/flag.hpp) and their events do not exist for this
+///   fold: they are skipped in 0b, in every "near flag" test, and in all of step 4, passes
+///   included. Their events still reach 0 (foldStepStats), which skips them too. In this order:
 ///   0. `foldStepStats(table.base, in.events, in.after.agents)` for each table.
 ///   0b. Carry: for each flag i, when `in.before.flags[i]` is k_carried and its spawn.team_id !=
 ///      teamOf(holder), `last_carry[holder] = current`; the same for `in.after.flags[i]`.

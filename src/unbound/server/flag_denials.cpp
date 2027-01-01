@@ -59,14 +59,16 @@ bool touchesAt(GameMap const& map, PlayerState const& agent, FlagState const& fl
     return flagLineClear(map, moved, base);
 }
 
-/// \brief The flag index of `event` (findFlagDenials rule 2), empty when there is none.
+/// \brief The flag index of `event` (findFlagDenials rule 2), empty when there is none; never a
+/// zone
+///   flag.
 std::optional<std::size_t> flagIndexOf(FlagEvent const& event, WorldState const& before,
                                        WorldState const& after) {
     std::optional<std::size_t> first;
     std::optional<std::size_t> matching;
     for (std::size_t i = 0; i < after.flags.size(); ++i) {
         FlagState const& flag = after.flags[i];
-        if (flag.spawn.team_id != event.flag_team) continue;
+        if (isZoneFlag(flag) || flag.spawn.team_id != event.flag_team) continue;
         if (!first.has_value()) first = i;
         bool const matches =
             event.kind == FlagEventKind::k_grabbed
@@ -102,6 +104,7 @@ std::vector<FlagDenial> findFlagDenials(GameMap const& map, WorldState const& be
     NanosecondI64 const tie_step = k_physics_tick_ns * ns;
     std::vector<FlagDenial> denials;
     for (FlagEvent const& event : events.flags) {
+        if (event.zone_index != k_flag_no_zone) continue;
         FlagDenialKind kind = FlagDenialKind::k_denial;
         if (event.kind == FlagEventKind::k_returned && event.origin != FlagEventOrigin::k_timer) {
             kind = FlagDenialKind::k_clutch_return;

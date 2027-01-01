@@ -34,11 +34,13 @@ inline constexpr MilliMeterF64 k_flag_denial_radius_mm = k_flag_grab_radius_mm *
 ///   heights).
 /// \detail Per FlagEvent e:
 ///   1. Kind: e.kind k_grabbed -> k_denial; k_returned with e.origin != k_timer ->
-///      k_clutch_return; every other event (captured, dropped, thrown, a timer return) gives none.
-///   2. Flag: the lowest index i with flags[i].spawn.team_id == e.flag_team whose `after` state
-///      matches (grabbed: k_carried with holder == e.agent; returned: k_home), else the lowest
-///      index with that team; no such index, or i >= before.flags.size(), gives none.
-///      F = before.flags[i], the flag as it was before the step.
+///      k_clutch_return; every other event (captured, dropped, thrown, a timer return) gives none,
+///      and an event of a zone flag (`zone_index` other than k_flag_no_zone) gives none.
+///   2. Flag, zone flags (isZoneFlag) left out: the lowest index i with
+///      flags[i].spawn.team_id == e.flag_team whose `after` state matches (grabbed: k_carried with
+///      holder == e.agent; returned: k_home), else the lowest index with that team; no such index,
+///      or i >= before.flags.size(), gives none. F = before.flags[i], the flag as it was before the
+///      step.
 ///   3. Candidates: every agent a of `after.agents` with a.spawn.agent_id != e.agent,
 ///      isEnemy(match, e.agent, a.spawn.agent_id), a.live.vitals.armor > 0,
 ///      a.live.vitals.spawn_hold_remaining_ns == 0, !isOvercharged(a),

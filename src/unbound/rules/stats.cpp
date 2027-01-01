@@ -7,6 +7,7 @@
 #include <cstdint>
 
 #include "unbound/common/units.hpp"
+#include "unbound/game/flag.hpp"
 
 namespace unbound {
 
@@ -45,6 +46,7 @@ void foldStepStats(StatsTable& stats, WorldStepEvents const& events,
         if (e.killer != e.victim) stats[e.killer].kills += 1;
     }
     for (FlagEvent const& e : events.flags) {
+        if (e.zone_index != k_flag_no_zone) continue;
         if (e.kind == FlagEventKind::k_captured) {
             stats[e.agent].captures += 1;
         } else if (e.kind == FlagEventKind::k_returned && e.origin != FlagEventOrigin::k_timer) {

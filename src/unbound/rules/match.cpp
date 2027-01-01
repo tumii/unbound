@@ -520,7 +520,7 @@ std::vector<CarriedFlag> MatchCall::carriedFlags() const {
     std::vector<CarriedFlag> carried;
     if (m_out.next.rules.scoring == ScoringKind::k_lives) return carried;
     for (FlagState const& flag : m_ctx.world.flags) {
-        if (flag.live.phase != FlagPhase::k_carried) continue;
+        if (isZoneFlag(flag) || flag.live.phase != FlagPhase::k_carried) continue;
         carried.push_back(CarriedFlag{flag.spawn.team_id, teamOf(m_out.next, flag.live.holder)});
     }
     return carried;
@@ -1057,7 +1057,7 @@ void MatchCall::step(WorldStepEvents const& events) {
     }
     if (m.rules.scoring == ScoringKind::k_captures) {
         for (FlagEvent const& e : events.flags) {
-            if (e.kind != FlagEventKind::k_captured) continue;
+            if (e.kind != FlagEventKind::k_captured || e.zone_index != k_flag_no_zone) continue;
             if (e.agent_team < m.team_scores.size()) m.team_scores[e.agent_team] += 1;
         }
     }

@@ -208,13 +208,14 @@ struct MatchStep {
 ///      ctx.world.flags in vector order that is k_carried, flag_hold_ticks[holder] grows by 1;
 ///      when it reaches one second's ticks (1e9 / k_physics_tick_ns) it returns to 0 and
 ///      flag_hold_score is added to agent_kills[holder] and to team_scores[0]. A carrier's count
-///      is kept while it carries nothing. k_captures banks every k_captured into the event's
-///      agent_team. All of these bank in every phase (warmup and intermission included); the
-///      warmup -> live transition resets team_scores to startingScores and empties agent_kills
-///      and flag_hold_ticks, as every other reset of agent_kills does. k_lives: in live only
-///      (prev.phase), each DeathEvent whose victim's team v (teamOf) is in [1, team_count] lowers
-///      team_scores[v] by the death's cost, never below 0: the cost is m(killer) when
-///      killer != victim and teamOf(killer) != v, else 1. No other scoring kind banks anything.
+///      is kept while it carries nothing. k_captures banks every k_captured of a flag that
+///      captures no zone (zone_index == k_flag_no_zone) into the event's agent_team; a zone capture
+///      banks nothing in any mode. All of these bank in every phase (warmup and intermission
+///      included); the warmup -> live transition resets team_scores to startingScores and empties
+///      agent_kills and flag_hold_ticks, as every other reset of agent_kills does. k_lives: in live
+///      only (prev.phase), each DeathEvent whose victim's team v (teamOf) is in [1, team_count]
+///      lowers team_scores[v] by the death's cost, never below 0: the cost is m(killer) when killer
+///      != victim and teamOf(killer) != v, else 1. No other scoring kind banks anything.
 ///   6. Ladder (ladderRounds) and live (prev.phase): every victim on the ladder not yet
 ///      eliminated is eliminated, with a k_elimination event (subject victim, other killer).
 ///      Shootout (k_shootout) and live (prev.phase) instead: every DeathEvent victim that is a
@@ -315,15 +316,16 @@ struct MatchStep {
 ///        overtimeVerdict (sudden_death_spent false); sudden death ends the match on the first
 ///        untied score, and with overtime_min > 0 after overtime_min minutes marks the sudden death
 ///        spent and asks overtimeVerdict again; flag held re-asks overtimeVerdict (with the spent
-///        flag) once no deciding flag is carried. A k_none verdict ends the match; any other enters
-///        it (sudden death stamps overtime_start_tick = now) with a k_overtime event (detail = the
-///        kind). Ending the match: intermission, round index + 1, overtime none.
-///        Ending a continuous match (score limit, time limit with a k_none verdict, a sudden death
-///        that is decided or spent into k_none) also announces k_match_end: winner_team
-///        = the one team in [1, team_count] with the highest team score (team 0 for a teamless
-///        mode's FFA bucket when team_count == 0), 0 when the highest score is shared, round index
-///        = the index after the increment; for team_count == 0 and k_kills, at the score limit
-///        and at the time limit alike, subject = bankedLeader(next)'s value and detail
+///        flag) once no deciding flag is carried. A carried zone flag (isZoneFlag) is never
+///        deciding: it is not passed to overtimeVerdict or decidingFlagHeld. A k_none verdict ends
+///        the match; any other enters it (sudden death stamps overtime_start_tick = now) with a
+///        k_overtime event (detail = the kind). Ending the match: intermission, round index + 1,
+///        overtime none. Ending a continuous match (score limit, time limit with a k_none verdict,
+///        a sudden death that is decided or spent into k_none) also announces k_match_end:
+///        winner_team = the one team in [1, team_count] with the highest team score (team 0 for a
+///        teamless mode's FFA bucket when team_count == 0), 0 when the highest score is shared,
+///        round index = the index after the increment; for team_count == 0 and k_kills, at the
+///        score limit and at the time limit alike, subject = bankedLeader(next)'s value and detail
 ///        k_verdict_detail_winner when it has one, else subject 0 and detail 0 (a tied top
 ///        tally at the limit therefore ends the match without a winner); every other continuous
 ///        end: subject 0, detail 0. detail tells the ego's win (subject 0, detail
