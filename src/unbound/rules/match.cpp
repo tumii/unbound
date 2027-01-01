@@ -1098,6 +1098,7 @@ void MatchCall::step(WorldStepEvents const& events) {
 
 }  // namespace
 
+// ISSUE 27-01-01-10 A CTF with kill scoring would pay for side base flags
 std::uint32_t flagKillMultiplier(ModeRules const& rules, WorldState const& world,
                                  std::uint64_t killer) {
     return flagIndexHeldBy(world.flags, killer).has_value() ? rules.flag_kill_holder

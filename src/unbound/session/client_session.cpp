@@ -1217,6 +1217,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // straight to the banner overlay. A kill of this client counts a local
                         // death and may start a kill-cam at the buffer's current head.
                         MatchEventData const event = decodeMatchEvent(datagram);
+                        // ISSUE 27-01-01-11 A resent event can name a zone of the old map
                         pushMatchEvent(event, nowNs(), &match_event_ring);
                         if (std::optional<SoundKind> const cue =
                                 flagCueFor(event, agentTeam(joiner_link.local_id,

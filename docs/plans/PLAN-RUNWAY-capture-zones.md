@@ -127,70 +127,37 @@ What the code already does, so no piece rebuilds it:
    Marked structures take the live team colour of their base in 3D, the 3D map view and the 2D side view. Adds P-FUNNEL-46. Touches the renderers, as 4c.
 5. **Cleanup, maps and tools**: `Pair: low`, needs 4e. State: merged, plan deleted.
    Bake errors for side bases that cannot work, the route runner, scene tools, the editor check.
-5b. **Cleanup, play**: `PLAN-capture-zones-cleanup.md`, `Pair: normal`, needs `main` merged into the branch (done). State: ready.
-   A lost pick after a mode change, the old map's zones after a map change, side bases hidden in team modes that cannot capture them. Names three issue files for the orchestrator to file.
+5b. **Cleanup, play**: `Pair: normal`, needs `main` merged into the branch. State: merged, plan deleted.
+   A lost pick after a mode change, the old map's zones after a map change, side bases hidden in team modes that cannot capture them.
 
 ## Branch state (orchestrator)
 
 - Forked from `main` at 7a2dc00e8; `main` last merged in: 2027-01-01, after piece 5.
-- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b, 3, 3b, 4, 4b, 4c, 4d, 4e and 5 (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage with `main` merged in: 1230 of 1230, both kernel hashes unchanged by the merge. Smoke has not run on any of it.
-- Open issue files the branch filed: none.
+- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b, 3, 3b, 4, 4b, 4c, 4d, 4e, 5 and 5b (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage: 1232 of 1232. Smoke has not run on any of it.
+- Open issue files the branch filed: 27-01-01-08 to -11 (`main` has taken -07).
 - Overlap with `feature/visual-fidelity-opus-5-6` (its session, 2026-12-31), for pieces 2 and 4: that branch has rebuilt the flag drawing and none of it is on `main`: new `flag_form.*` and `flag_cloth.*`, `flag_mesh.*` mostly rewritten, uploads in `suit_mesh_upload.*`, drawing in `renderer3d_impl.cpp`. Keep the owner-colour rule in one small function outside `flag_mesh.*`, so it can be put onto the new meshes. Open there now, best left alone: `entity_effects.*`, `entity_renderer.*`, `primitives.*`, `renderer.*`, `renderer3d_impl.cpp`, `ski_dish.*`. The orchestrator writes to that session before a piece that changes the flag's state or colour in the renderers starts.
 
 ## In flight (orchestrator)
 
-`PLAN-capture-zones-cleanup.md`, coder in a worktree of its own (`git worktree list`), branched from this commit.
+Nothing. Every piece is merged.
 
 ## Resume here (orchestrator)
 
-Order: `PLAN-capture-zones-cleanup.md`, whose brief also carries the leftovers "From piece 5"; then the branch end. The visual fidelity session (`free-12-21`) offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`). The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
+Next: the branch end, from its first step (merge `main` in again, it has gained the model viewer engine; unit gate; docs reconciliation; the new row in `k_game_versions`; delete `.smoke-deferred`; the cloud gate). One check is open for the developer: that the new lost-pick tests in `session/side_base_session_test.cc` fail when `pickStillUsable` always says true (run log, O14). The visual fidelity session (`free-12-21`) offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`).
 If `main` has to be merged in again and the merge touches `.claude/skills`, which the sandbox protects, the developer runs `git -C .claude/worktrees/capture-zones merge main`.
 
-## Leftovers for the cleanup plan (orchestrator)
+## Leftovers (orchestrator)
 
-From piece 2b:
-- Broken comment wraps: `match_stats.cpp` 135-137, `flag_denials.cpp` 62-64, `seededFlags` in `flag_presence.hpp`, `zoneOwners()` in `game_server.hpp`.
-- Test: a captured zone is 0 after `GameServer::resetWorld` on the same map, and stays 0 after a tick.
-- A CTF with kill scoring (none exists) would need `isZoneFlag` in `flagKillMultiplier` and in the teamless hold score.
+At the join with the visual fidelity branch:
+- `addFlag` needs two teams, `flagTeam(flag)` for the colours and `flag.spawn.team_id` for the faction (mesh, glow, skin); the marker's colour read must end up as `flagTeam`, too. An owned side base flag is hard to tell from that team's home flag beyond about 10 m (same cloth, only the pole differs): the rebuilt MERC flag should be known by its outline alone. Shoot both from 60 m after the join (P-FUNNEL-46 names that distance).
+- The team colour replaces the outline colour only, stays flat (not shaded, bloomed or thinned; teal has the least contrast), closes at 60 m, and shows even where the new look turns default outlines off; neutral stays clearly different from both teams; 3D, spawn screen and 2D agree. Reshoot `structure_team_outline_a_side_base.sh` and the 60 m shots (`generated/sv/capture-zones-4e/far.sh`) for all three owners.
 
-From piece 3:
-- The sessions' promotion memory (`host_session.cpp` 297, 488-491; `client_session.cpp` 1475, 1495-1498) keeps a lost pick: after CTF changes to duel, a player who dies in warmup before picking again gets one chat line and one refusal per second until he picks. Clear it on a refusal for a lost spot, or on a mode or map change.
-- Decide: a delayed joiner with a pending team can learn a zone's live owner by sending `reserve_only` requests into it (`applySpawnRequest`). Accept it, or answer a delayed joiner without the line.
-- `game_host.hpp`: "Delayed joiner" does not name the lost-spot answer among the live ones; "Lost spot" says nothing of a joiner without a pending team (team 0), nor that a request moved into the zone by `selectSpawn` stays on record; the uneven wrap before "Lost spot".
-- Test: `withdrawHeldBody` keeps the uid.
-
-From piece 3b:
-- The promotion memory of local play does the same (`local_session.cpp`, `last_spawn_state`, about 908): after CTF changes to duel with a lost pick, the ego gets a held body there and loses it again once per second until he picks.
-- In a clamped (2D) session a respawn moved to another zone keeps the plane of the original pick (`serve_ego_respawn`, `clampedTo(request.slice)`): after the move at go-live the first live tick projects the player onto it, up to 90 m from his zone on `ubdev_side_base`.
-- At go-live in local play a held body without a remembered request is refused, where the host moves it (needs two flag zones).
-- Decide: a joined client whose first spawn hold is ended by the loss sees the spawn screen about 300 ms late (`shell/death.cpp`; the refusal arrives before the body leaves the view). The smallest fix delays genuine refusals of a re-pick.
-- `shell/session_datums.hpp`, `respawn_refusals`: its list of reasons lacks the lost spot.
-
-
-From piece 4:
-- Recordings and builds of this branch from before piece 4 (snapshot format 91 already) open, but lose their match events without a message. Nothing to fix; keep no such recordings.
-
-From piece 4b:
-- After a map change an event line still on screen (up to 15 s, an announcement 2.5 s) looks its zone up in the new map, so "[SIDE BASE FLAG]" can turn into another zone's name: `shell.cpp`, the `announcementsFrom` and `eventLogFrom` calls. Neither the host, local nor client session empties `match_event_ring` on a map change.
-
-From piece 4c:
-- Decide: in a team mode other than CTF a map with a flag zone keeps it neutral all match, so players see a grey side base nobody can take. Hide it there, or leave it.
-- At the join with the visual fidelity branch: `addFlag` needs two teams, `flagTeam(flag)` for the colours and `flag.spawn.team_id` for the faction (mesh, glow, skin); the marker's colour read must end up as `flagTeam`, too. An owned side base flag is hard to tell from that team's home flag beyond about 10 m (same cloth, only the pole differs): the rebuilt MERC flag should be known by its outline alone. Shoot both from 60 m after the join (P-FUNNEL-46 names that distance).
-- Seen in the pictures, older than this branch: the red CAPTURE marker is dim on a night sky (about 2.9:1), and a carrier's nameplate is hard to read on the bright cloth (ISSUE 26-12-17-03 is near it).
-
-From piece 4e:
-- Two maps with the same number of spawn zones: after a map change a joined client uses the old map's zone owners until the new map's match state arrives, now also for the outlines (`client_session.cpp` 529, `announced_match_state`; `zoneOwnersForMap` only compares the count).
-- `render/team_outline.cpp` divides by 255 by hand; `toFloat(Color)` exists.
-- At the join with the visual fidelity branch: the team colour replaces the outline colour only, stays flat (not shaded, bloomed or thinned; teal has the least contrast), closes at 60 m, and shows even where the new look turns default outlines off; neutral stays clearly different from both teams; 3D, spawn screen and 2D agree. Reshoot `structure_team_outline_a_side_base.sh` and the 60 m shots (`generated/sv/capture-zones-4e/far.sh`) for all three owners.
+Open, small:
 - If the 1 px line proves too weak in motion (P-FUNNEL-46): a heavier rim for marked structures only.
-
-From piece 5 (small, all for the coder of 5b):
-- `maps/tools/README.md`, the `zones` entry: it lists what a flag zone needs but not the newer rules: no `mirror` on its spawn zones, a spawn zone for teams 1 and 2 outside it, at most 255 zones, names of at most 32 bytes.
-- `map_compile_lib.hpp`, `ZonePlacement`: "Only an unbound (team 0) zone usually wants it" points at the mirrored case the bake refuses on a flag zone.
-- `map_compile_lib.hpp`, `parseManifest`, feature block paragraph: "in a feature block" twice in one sentence.
-- `tools/scene_viewer/scenes/trace_e_shock_drop.sh` line 8: a long comment line before a lone "# The".
-- For the planner: `k_max_zone_name_bytes` repeats the 32 of `k_max_callout_name_bytes` (`map_callout.hpp`).
+- Seen in the pictures, older than this branch: the red CAPTURE marker is dim on a night sky (about 2.9:1), and a carrier's nameplate is hard to read on the bright cloth (ISSUE 26-12-17-03 is near it).
+- `k_max_zone_name_bytes` repeats the 32 of `k_max_callout_name_bytes` (`map_callout.hpp`).
 - Not run since the flag trace line got its last field: `tools/capture/advent/08/{coda,throw,flag}.sh` and `19/roles.sh`, whose expected lines were extended by reading.
+- Recordings of this branch from before piece 4 open but lose their match events without a message. Keep none.
 
 For the branch end: the event layout and the snapshot format changed on this branch, so after merging `main` a new row in `k_game_versions` is required.
 

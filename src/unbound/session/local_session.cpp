@@ -342,6 +342,7 @@ void runPhysicsThread(
     // Serves `request` for the ego: a body takes over the constraint like any served request; a
     // refusal, or no body left by resetAgent's silent gates, says so in chat and counts. Returns
     // whether the ego was served.
+    // ISSUE 27-01-01-08 A clamped local respawn moved to another zone keeps the plane of its pick
     auto const serve_ego_respawn = [&](RespawnRequest const& request) {
         MovementConstraint const constraint =
             session_constraint.clamped() ? clampedTo(request.slice) : freeHeading();
@@ -384,6 +385,8 @@ void runPhysicsThread(
                     });
                 if (!serve_ego_respawn(again)) server.withdrawHeldBody(k_ego_agent_id);
             } else if (server.withdrawHeldBody(k_ego_agent_id)) {
+                // ISSUE 27-01-01-09 Local play refuses a held body at go-live where the host moves
+                // it
                 session_view.setRespawnRefusals(++respawn_refusals);
             }
         }
