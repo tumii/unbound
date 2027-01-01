@@ -34,8 +34,8 @@ using render::SpectatorStatus;
 ///     `vitals.shield / k_shield_max_hitpoints` (unbound/game/shield.hpp), `energy` =
 ///     `vitals.energy / suit::describe(suit).energy`, each clamped to [0, 1] (0 when a maximum is
 ///     not positive); `weapon` = `currentWeapon(agent)`; `speed_mm_s` = the magnitude of the full
-///     3D body velocity in mm/s; `status` = `k_flag` with `flag_team` = that flag's `team_id` when
-///     some entry of `flags` has `phase == FlagPhase::k_carried` and `holder == agent_id` (the
+///     3D body velocity in mm/s; `status` = `k_flag` with `flag_team` = `flagTeam` of that flag
+///     when some entry of `flags` has `phase == FlagPhase::k_carried` and `holder == agent_id` (the
 ///     first such flag in `flags` order), else `k_none`.
 ///   - without an agent (a present stats row whose body is gone): `status` = `k_dead`, the three
 ///     fractions 0, `weapon` = `k_none`, `speed_mm_s` = 0.

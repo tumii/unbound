@@ -13,6 +13,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
+#include "unbound/kinematics/flag.hpp"
 #include "unbound/state/agent_identity.hpp"
 
 namespace unbound::ui {
@@ -68,7 +69,7 @@ SpectatorRow makeRow(std::uint64_t id, PlayerState const* agent, PlayerScore con
         });
         if (carried != flags.end()) {
             row.status = SpectatorStatus::k_flag;
-            row.flag_team = carried->spawn.team_id;
+            row.flag_team = flagTeam(*carried);
         }
     } else {
         auto const known = std::ranges::find(previous, id, &SpectatorRow::agent_id);

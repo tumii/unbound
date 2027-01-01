@@ -626,6 +626,7 @@ cc_library(
         "//unbound/game:bot_name",
         "//unbound/game:shield",
         "//unbound/kinematics:agent_queries",
+        "//unbound/kinematics:flag",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:flag",
