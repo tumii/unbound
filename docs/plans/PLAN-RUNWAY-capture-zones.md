@@ -101,7 +101,7 @@ What the code already does, so no piece rebuilds it:
 - Merges from `main`: allowed whenever the orchestrator likes. `feature/visual-fidelity-opus-5-6` also changes the renderers; whichever merges second resolves.
 - Kernel hash and snapshot format: may change (piece 2). Map format version: may change (pieces 1 and 4).
 - Issue IDs and playtest step IDs: take the next free ones on the branch; the branch end checks them against `main`.
-- Smoke: deferred (`.smoke-deferred` on the branch) until "Branch end".
+- Smoke: no longer deferred; the cloud gate runs it.
 
 ## Pieces
 
@@ -132,8 +132,8 @@ What the code already does, so no piece rebuilds it:
 
 ## Branch state (orchestrator)
 
-- Forked from `main` at 7a2dc00e8; `main` last merged in: 2027-01-01, after piece 5.
-- On the branch so far: `.smoke-deferred`, this runway, pieces 1, 2, 2b, 3, 3b, 4, 4b, 4c, 4d, 4e, 5 and 5b (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage: 1232 of 1232. Smoke has not run on any of it.
+- Forked from `main` at 7a2dc00e8; `main` last merged in: 2027-01-01, after piece 5b.
+- On the branch so far: this runway, pieces 1, 2, 2b, 3, 3b, 4, 4b, 4c, 4d, 4e, 5 and 5b (snapshot format 91, both kernel hashes moved by the layout alone). Unit stage: 1232 of 1232. Smoke has not run on any of it.
 - Open issue files the branch filed: 27-01-01-08 to -11 (`main` has taken -07).
 - Overlap with `feature/visual-fidelity-opus-5-6` (its session, 2026-12-31), for pieces 2 and 4: that branch has rebuilt the flag drawing and none of it is on `main`: new `flag_form.*` and `flag_cloth.*`, `flag_mesh.*` mostly rewritten, uploads in `suit_mesh_upload.*`, drawing in `renderer3d_impl.cpp`. Keep the owner-colour rule in one small function outside `flag_mesh.*`, so it can be put onto the new meshes. Open there now, best left alone: `entity_effects.*`, `entity_renderer.*`, `primitives.*`, `renderer.*`, `renderer3d_impl.cpp`, `ski_dish.*`. The orchestrator writes to that session before a piece that changes the flag's state or colour in the renderers starts.
 
@@ -143,7 +143,7 @@ Nothing. Every piece is merged.
 
 ## Resume here (orchestrator)
 
-Next: the branch end, from its first step (merge `main` in again, it has gained the model viewer engine; unit gate; docs reconciliation; the new row in `k_game_versions`; delete `.smoke-deferred`; the cloud gate). One check is open for the developer: that the new lost-pick tests in `session/side_base_session_test.cc` fail when `pickStillUsable` always says true (run log, O14). The visual fidelity session (`free-12-21`) offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`).
+The branch end is under way. Done: `main` merged in, unit gate green (1236 of 1236), docs reconciled (both held playtest steps stay and go into `PLAYTEST.md` at the merge, for two retired ones), game version 2653D cut, `.smoke-deferred` deleted. Next: the cloud gate on the branch head (`gh run list --workflow gate.yml --branch feature/capture-zones --limit 1`), a red one goes to a coder on the branch; then the developer's word for the merge into `main`. One check is open for the developer: that the new lost-pick tests in `session/side_base_session_test.cc` fail when `pickStillUsable` always says true (run log, O14). The visual fidelity session (`free-12-21`) offers to join the renderers when the second of the two branches reaches `main`. Scene viewer pictures on the real card only (`UNBOUND_GPU_SYNC=1` if ever on the software driver, which grew to 11 GB). After each merge tell the planner (`planner-12-31`).
 If `main` has to be merged in again and the merge touches `.claude/skills`, which the sandbox protects, the developer runs `git -C .claude/worktrees/capture-zones merge main`.
 
 ## Leftovers (orchestrator)
@@ -158,8 +158,6 @@ Open, small:
 - `k_max_zone_name_bytes` repeats the 32 of `k_max_callout_name_bytes` (`map_callout.hpp`).
 - Not run since the flag trace line got its last field: `tools/capture/advent/08/{coda,throw,flag}.sh` and `19/roles.sh`, whose expected lines were extended by reading.
 - Recordings of this branch from before piece 4 open but lose their match events without a message. Keep none.
-
-For the branch end: the event layout and the snapshot format changed on this branch, so after merging `main` a new row in `k_game_versions` is required.
 
 ## Held playtest steps (orchestrator)
 
