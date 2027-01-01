@@ -2,13 +2,15 @@
 
 // GameServer and the zones' flags, from game_server.hpp's Doxygen: which mode changes put them into
 // play, and the zone owners that follow them. Then the smoke on the baked maps/ubdev_side_base:
-// each team brings the side base's flag home and gets the zone and its spawn area.
+// each team brings the side base's flag home and gets the zone and its spawn area, and the match
+// events name the team that owned it.
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/rules/spawn_select.hpp"
@@ -19,6 +21,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/flag.hpp"
@@ -254,6 +257,47 @@ TEST(SideBaseZoneFlagTest, SmokeEachTeamCapturesTheSideBaseAndItsSpawnAreaFollow
         EXPECT_EQ(sideBaseRefusal(server, team == 1 ? 2 : 1), SpawnPickRefusal::k_outside_zone);
         expectNoScoreAndNoCapture(server);
     }
+}
+
+// The event of `kind` in the last tick's announcements.
+std::optional<MatchEventData> announced(GameServer const& server, MatchEventKind kind) {
+    for (MatchEventData const& e : server.matchEvents()) {
+        if (e.kind == kind) return e;
+    }
+    return std::nullopt;
+}
+
+TEST(SideBaseZoneFlagTest, SmokeTheSideBasesEventsNameTheTeamThatOwnedIt) {
+    GameServer server(sideBaseMap(), twoCappers(sideBaseMap()), 64);
+    server.setConstraint(freeHeading());  // the stands do not share one 2D slice
+    server.setModeRules(ctfRules(0));
+    ASSERT_TRUE(goLive(server));
+
+    ASSERT_TRUE(server.stageFlagCarry(0, k_red));
+    server.tick();
+    std::optional<MatchEventData> const first = announced(server, MatchEventKind::k_flag_captured);
+    ASSERT_TRUE(first.has_value());
+    EXPECT_EQ(first->subject_agent, k_red);
+    EXPECT_EQ(first->winner_team, 0) << "the zone was neutral";
+    EXPECT_EQ(first->zone_index, 0);
+
+    auto const flag = std::ranges::find_if(server.state().flags, isZoneFlag);
+    ASSERT_NE(flag, server.state().flags.end());
+    PlayerState grabber = makeAgent(0.0, 0.0, k_blue);
+    grabber.spawn.team_id = 2;
+    grabber.live.body.position = flag->spawn.stand;
+    grabber.live.body.prev_position = grabber.live.body.position;
+    ASSERT_TRUE(server.resetAgent(k_blue, grabber));
+    std::optional<MatchEventData> grab;
+    for (int t = 0; t < 10 && !grab; ++t) {
+        server.tick();
+        grab = announced(server, MatchEventKind::k_flag_taken);
+    }
+    ASSERT_TRUE(grab.has_value()) << "blue never grabbed the side base's flag";
+    EXPECT_EQ(grab->subject_agent, k_blue);
+    EXPECT_EQ(grab->detail, 0) << "from its stand";
+    EXPECT_EQ(grab->winner_team, 1) << "red owns the zone";
+    EXPECT_EQ(grab->zone_index, 0);
 }
 
 TEST(SideBaseZoneFlagTest, SmokeAZoneCapturedInWarmupIsNeutralOnTheTickTheMatchGoesLive) {

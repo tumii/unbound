@@ -2019,6 +2019,7 @@ cc_test(
         "//unbound/game:arm",
         "//unbound/game:flag",
         "//unbound/game:game_mode",
+        "//unbound/game:match_event",
         "//unbound/game:match_phase",
         "//unbound/kinematics:constraint",
         "//unbound/kinematics:flag",
