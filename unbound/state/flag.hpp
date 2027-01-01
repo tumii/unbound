@@ -12,10 +12,13 @@
 // One flag as pure data.
 namespace unbound {
 
-/// \brief What a flag is for the whole session: its team and its stand.
+/// \brief What a flag is for the whole session: its team, its stand and the zone it captures.
 struct FlagSpawn {
     std::uint8_t team_id = 1;
     Vec3Point<ExactLength> stand;
+    /// Index into `GameMap::zones` of the zone this flag captures (`MapObjective::zone_index`), or
+    /// `k_flag_no_zone`. A flag with a zone (a zone flag) has `team_id` 0. Rides the wire.
+    std::int32_t zone_index = k_flag_no_zone;
 };
 
 /// \brief What the step advances for a flag every tick.
@@ -34,6 +37,10 @@ struct FlagLive {
     /// `(0, 0, 1)` until its first plant. Written only by `advanceFlags` when the flag becomes
     /// `k_dropped`; meaningful only while `k_dropped`. Rides the wire.
     Vec3<double> plant_normal{0.0, 0.0, 1.0};
+    /// The team that owns a zone flag: 0 = nobody, else the numbered team that captured it last.
+    /// Always 0 for every other flag. Written only by the CAPTURE of `resolveFlagTouches`. Rides
+    /// the wire.
+    std::uint8_t owner_team = 0;
 };
 
 /// \brief One flag: the element type of `WorldState::flags`, one per `ObjectiveKind::k_flag_stand`

@@ -32,8 +32,12 @@ struct DetectionSphere {
     MilliMeterF64 full_range = 0.0 * mm;
     MilliMeterF64 sparse_range = 0.0 * mm;
 };
-/// \brief A flag stand's sphere, sensing for the stand's team.
+/// \brief The sphere of a team flag's stand, sensing for that team.
 inline constexpr DetectionSphere k_flag_stand_detection{100'000.0 * mm, 250'000.0 * mm};
+/// \brief The sphere of the stand of a zone flag, sensing for the team that owns the zone: half of
+///   `k_flag_stand_detection`'s full range and half of its sparse range.
+inline constexpr DetectionSphere k_zone_stand_detection{k_flag_stand_detection.full_range / 2.0,
+                                                        k_flag_stand_detection.sparse_range / 2.0};
 /// \brief Every agent's own sphere, sensing for its side.
 inline constexpr DetectionSphere k_agent_detection{10'000.0 * mm, 25'000.0 * mm};
 

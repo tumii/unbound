@@ -9,6 +9,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 
@@ -19,8 +20,8 @@ namespace unbound {
 // WorldState and never affecting the next step) surfacing WHO did WHAT to WHOM (damage/deaths) and
 // WHAT HAPPENED WHERE (fires/explosions), plus the performed and refused actions. The server turns
 // damage/deaths into player stats; sounds and remote shot reconstruction consume
-// fires/explosions. Pure data: depends on core, unbound/common/weapon and the action datums of
-// unbound/state/controls.hpp only.
+// fires/explosions. Pure data: depends on core, unbound/common/weapon, unbound/game/flag.hpp and
+// the action datums of unbound/state/controls.hpp only.
 
 /// \brief What kind of contact delivered a hit -- named separately from the weapon so a melee
 ///   swing or an environmental death (no projectile at all) can still say what happened.
@@ -297,13 +298,15 @@ enum class FlagEventOrigin : std::uint8_t { k_none, k_stand, k_ground, k_air, k_
 ///   the thrower, the returner, or the capturer) and may be any agent id, 0 (the host's own ego)
 ///   included; only `origin == k_timer` means no agent. `flag_team` is the flag's own team (the
 ///   stand's team); `agent_team` is the acting agent's team, meaningful only for `k_captured`
-///   (the capturer's own team, the one credited); `origin` as FlagEventOrigin.
+///   (the capturer's own team, the one credited); `origin` as FlagEventOrigin; `zone_index` is the
+///   flag's `FlagSpawn::zone_index`.
 struct FlagEvent {
     FlagEventKind kind = FlagEventKind::k_grabbed;
     std::uint64_t agent = 0;
     std::uint8_t flag_team = 0;
     std::uint8_t agent_team = 0;
     FlagEventOrigin origin = FlagEventOrigin::k_none;
+    std::int32_t zone_index = k_flag_no_zone;
 };
 
 /// \brief Every event stepWorld() produced this tick, one vector per kind.

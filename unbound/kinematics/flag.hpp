@@ -18,9 +18,9 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/state/flag.hpp"
 
-// The flag rules over the flag datum that the sim and presentation both read: who may handle a
-// flag, the touch test, the carried flag's drag on its carrier, the held-flag lookup and how hard a
-// flag is thrown.
+// The flag rules over the flag datum that the sim and presentation both read: whose flag a flag is,
+// who may handle it, the touch test, the carried flag's drag on its carrier, the held-flag lookup
+// and how hard a flag is thrown.
 namespace unbound {
 
 /// \brief Launch speed of a thrown flag: the throwing arm does the same work on the flag it does on
@@ -40,11 +40,23 @@ namespace unbound {
     return arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
 }
 
+/// \brief Whether `flag` captures a zone: `flag.spawn.zone_index != k_flag_no_zone`. Pure.
+[[nodiscard]] constexpr bool isZoneFlag(FlagState const& flag) {
+    return flag.spawn.zone_index != k_flag_no_zone;
+}
+
+/// \brief The team `flag` belongs to right now: `spawn.team_id` when that is a numbered team, else
+///   `live.owner_team` (0 = nobody: the MERC flag, and a zone flag no team owns). Pure; ignores
+///   phase.
+[[nodiscard]] constexpr std::uint8_t flagTeam(FlagState const& flag) {
+    return flag.spawn.team_id != k_merc_team ? flag.spawn.team_id : flag.live.owner_team;
+}
+
 /// \brief Whether `flag` is the own flag of an agent on `agent_team`: `agent_team` is a numbered
-///   team (not `k_merc_team`) and equals `flag.spawn.team_id`. A team 0 agent has no own flag: to
-///   it every flag, a team 0 flag included, is another team's. Pure; ignores phase.
+///   team (not `k_merc_team`) and equals `flagTeam(flag)`. A team 0 agent has no own flag: to it
+///   every flag, a team 0 flag included, is another team's. Pure; ignores phase.
 [[nodiscard]] constexpr bool flagIsOwn(FlagState const& flag, std::uint8_t agent_team) {
-    return agent_team != k_merc_team && flag.spawn.team_id == agent_team;
+    return agent_team != k_merc_team && flagTeam(flag) == agent_team;
 }
 
 /// \brief Whether an agent on `agent_team` may grab or return `flag` by touch: a flag that is not

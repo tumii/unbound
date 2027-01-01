@@ -25,6 +25,9 @@ enum class FlagPhase : std::uint8_t { k_home, k_carried, k_flying, k_dropped };
 ///   any raw byte at/past this.
 inline constexpr std::size_t k_flag_phase_count = 4;
 
+/// \brief `FlagSpawn::zone_index` and `FlagEvent::zone_index` of a flag that captures no zone.
+inline constexpr std::int32_t k_flag_no_zone = -1;
+
 /// \brief High bit of a flag projectile's id (`flagProjectileId`): bit 62 set, bit 63 clear.
 /// \detail Disjoint from `k_deployable_projectile_id_flag` ids (bit 63 set) and from agent-minted
 ///   `(agent_id << 32) | n` ids with `agent_id < 2^30` (bit 62 clear); an agent id at or above
