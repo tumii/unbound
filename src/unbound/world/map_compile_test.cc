@@ -3506,11 +3506,11 @@ TEST(MapCompileMapZone, RejectsMissingOrWrongKind) {
     constexpr char const* k_wrong = R"json(
     { "cell_size_mm": 4000,
       "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
-      "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500, "kind": "flag",
+      "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500, "kind": "tower",
                    "name": "a" } ] })json";
     try {
         parseManifest(k_wrong);
-        FAIL() << "expected a rejection for zone.kind \"flag\"";
+        FAIL() << "expected a rejection for zone.kind \"tower\"";
     } catch (std::runtime_error const& e) {
         EXPECT_NE(std::string(e.what()).find("zone.kind"), std::string::npos) << e.what();
     }
@@ -3611,14 +3611,14 @@ TEST(MapCompileCourseZone, CourseKindAndZSpansParseOnZonesAndSpawnZones) {
     EXPECT_FALSE(spec.spawn_zones[1].z_span.has_value());
 }
 
-TEST(MapCompileCourseZone, AnUnknownKindIsRejectedNamingBothKinds) {
+TEST(MapCompileCourseZone, AnUnknownKindIsRejectedNamingEveryKind) {
     std::string const error = parseError(R"json(
     { "cell_size_mm": 4000,
       "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
       "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500, "kind": "tutorial",
                    "name": "a" } ] })json");
     EXPECT_NE(error.find("zone.kind: unknown value"), std::string::npos) << error;
-    EXPECT_NE(error.find("(expected capture|course)"), std::string::npos) << error;
+    EXPECT_NE(error.find("(expected capture|course|flag)"), std::string::npos) << error;
 }
 
 TEST(MapCompileCourseZone, AMalformedZSpanIsRejectedOnZonesAndSpawnZones) {

@@ -73,6 +73,44 @@ TEST(EffectiveSpawnZoneTeam, LinkedWithAuthoredOwnerZeroAndEmptyOwnersIsUnbound)
     EXPECT_EQ(effectiveSpawnZoneTeam(map, {}, 0), 0);
 }
 
+// The documented result for a team-0 spawn zone linked to a zone of `kind` whose owner is `owner`.
+std::uint8_t servedTeam(MapZoneKind kind, std::uint8_t owner) {
+    if (kind == MapZoneKind::k_flag && owner == 0) return k_zone_neutral;
+    return owner;  // k_zone_closed included
+}
+
+constexpr MapZoneKind k_all_kinds[] = {MapZoneKind::k_capture, MapZoneKind::k_course,
+                                       MapZoneKind::k_flag};
+constexpr std::uint8_t k_owner_cases[] = {0, 1, 2, k_zone_closed};
+
+TEST(EffectiveSpawnZoneTeam, ATeamZeroSpawnZoneFollowsTheAuthoredOwnerOfEachKind) {
+    for (MapZoneKind const kind : k_all_kinds) {
+        for (std::uint8_t const owner : k_owner_cases) {
+            GameMap map;
+            map.zones.push_back(makeZone(owner));
+            map.zones[0].kind = kind;
+            map.spawn_zones.push_back(makeSpawn(/*team_id=*/0, /*zone_index=*/0));
+            EXPECT_EQ(effectiveSpawnZoneTeam(map, {}, 0), servedTeam(kind, owner))
+                << "kind " << static_cast<int>(kind) << " owner " << int{owner};
+        }
+    }
+}
+
+TEST(EffectiveSpawnZoneTeam, ATeamZeroSpawnZoneFollowsTheLiveOwnerOfEachKind) {
+    for (MapZoneKind const kind : k_all_kinds) {
+        for (std::uint8_t const owner : k_owner_cases) {
+            GameMap map;
+            map.zones.push_back(makeZone(/*owner=*/1, "other"));  // the link names the second zone
+            map.zones.push_back(makeZone(/*owner=*/3));           // ignored beside a live owner
+            map.zones[1].kind = kind;
+            map.spawn_zones.push_back(makeSpawn(/*team_id=*/0, /*zone_index=*/1));
+            std::uint8_t const owners[] = {4, owner};
+            EXPECT_EQ(effectiveSpawnZoneTeam(map, owners, 0), servedTeam(kind, owner))
+                << "kind " << static_cast<int>(kind) << " owner " << int{owner};
+        }
+    }
+}
+
 // --- mapZoneContains
 // -------------------------------------------------
 
@@ -193,6 +231,14 @@ TEST(ZoneTeamServes, AClosedZoneServesNobody) {
     for (std::uint8_t team : k_numbered_teams) {
         EXPECT_FALSE(zoneTeamServes(k_zone_closed, team)) << "team " << int{team};
     }
+}
+
+TEST(ZoneTeamServes, ANeutralZoneServesMercAndNobodyElse) {
+    EXPECT_TRUE(zoneTeamServes(k_zone_neutral, k_merc_team));
+    for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
+        EXPECT_FALSE(zoneTeamServes(k_zone_neutral, team)) << "team " << int{team};
+    }
+    EXPECT_FALSE(zoneTeamServes(k_zone_neutral, k_spectator_team));
 }
 
 TEST(ZoneServesTeam, ForwardsTheZonesTeamToZoneTeamServes) {
