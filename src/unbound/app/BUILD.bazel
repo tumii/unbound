@@ -1049,6 +1049,26 @@ cc_library(
     ],
 )
 
+# The --model-view mode: one offscreen renderer behind a loopback frame server, for the configure
+# page's live model tab.
+cc_library(
+    name = "model_viewer",
+    srcs = ["model_viewer.cpp"],
+    hdrs = ["model_viewer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":model_run",
+        ":offscreen_renderer",
+        "//src/unbound/render:api",
+        "//src/unbound/serve:frame_server",
+        "//src/unbound/serve:model_shot_spec",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
+        "//src/unbound/world:viewer_stage",
+        "//third_party/sdl3",
+    ],
+)
+
 # Offline replay capture's sound: the sound thread's mixing on a virtual clock, kept in memory and
 # written as a 16-bit PCM WAV file.
 cc_library(
@@ -1385,6 +1405,7 @@ cc_binary(
         ":match_hud_view",
         ":match_summary_screen",
         ":model_shot",
+        ":model_viewer",
         "//src/unbound/render:speed_unit",
         ":preview_overlays",
         "//src/unbound/ui:bodiless_kind",

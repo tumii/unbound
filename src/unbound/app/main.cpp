@@ -55,6 +55,7 @@
 #include "src/unbound/app/match_hud_view.hpp"
 #include "src/unbound/app/match_summary_screen.hpp"
 #include "src/unbound/app/model_shot.hpp"
+#include "src/unbound/app/model_viewer.hpp"
 #include "src/unbound/app/overlays_worker.hpp"
 #include "src/unbound/app/own_look_aim.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
@@ -620,6 +621,9 @@ int main(int argc, char** argv) {
     }
     if (early_net.mode == NetMode::k_model_shot) {
         return unbound::app::runModelShot(early_net.model_shot_args, std::cerr);
+    }
+    if (early_net.mode == NetMode::k_model_view) {
+        return unbound::app::runModelViewer(early_net.model_view_args, std::cerr);
     }
     std::printf("[config] playing as '%s'\n", config.player_name.c_str());
     // The live HUD layouts and crosshair set (shell/hot_reload.hpp): parsed once here, kept up
@@ -1349,6 +1353,7 @@ int main(int argc, char** argv) {
             break;
         case NetMode::k_serve:
         case NetMode::k_model_shot:
+        case NetMode::k_model_view:
             break;  // handled above (headless path never reaches here)
         case NetMode::k_replay:
             if (capture_mode) {

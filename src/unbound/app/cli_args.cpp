@@ -71,6 +71,11 @@ NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port) {
             config.explicit_mode = true;
             config.model_shot_args.assign(argv + i + 1, argv + argc);
             break;
+        } else if (arg == "--model-view") {
+            config.mode = NetMode::k_model_view;
+            config.explicit_mode = true;
+            config.model_view_args.assign(argv + i + 1, argv + argc);
+            break;
         } else if (arg == "--play") {
             config.explicit_mode = true;
         } else if (arg == "--config-dir") {
