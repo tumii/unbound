@@ -3,13 +3,16 @@
 #include "src/unbound/shell/funnel.hpp"
 
 #include <cmath>
+#include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <type_traits>
 #include <variant>
 
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/render/view_tuning.hpp"
+#include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/shell/loadout_notice.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
@@ -384,6 +387,16 @@ void syncFunnelFromView(FunnelState& state, SessionView const& view) {
         }
     }
     forgetSpotOnTeamChange(state, team_before);
+}
+
+void forgetLostSpot(FunnelState& state, SessionView const& view, GameMap const& map) {
+    if (!state.remembered_spawn.has_value()) return;
+    std::span<std::uint8_t const> const zone_owners = zoneOwnersForMap(view, map);
+    if (zone_owners.empty()) return;
+    Vec3d const& spot = state.remembered_spawn->origin;
+    if (!spawnSpotLost(map, pickingTeam(state), zone_owners, spot.x, spot.y)) return;
+    state.remembered_spawn.reset();
+    state.reopen_with_spot = false;
 }
 
 void startWatching(FunnelState& state, ScreenState& screen) {

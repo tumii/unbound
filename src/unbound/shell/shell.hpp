@@ -253,7 +253,7 @@ struct ShellOutputs {
 ///      the button).
 ///   4. beginAssemblyFrame (with CameraState::debug_spectate), the HUD pointer (updateHudPointer;
 ///      a row's follow goes to followFromHud and drops the spectator click), syncFunnelFromView,
-///      updateWatching (the last spectator click's cursor ray; the kill-cam request
+///      forgetLostSpot, updateWatching (the last spectator click's cursor ray; the kill-cam request
 ///      killcamCameraRequest), startWatching; then the look (updateCameraLook, the motion zeroed
 ///      on a frame that switches the mode: in.applied_relative_mouse differs from the mode step 3
 ///      wants, which a nullopt always does), the levels with the wheel notches the cameras left

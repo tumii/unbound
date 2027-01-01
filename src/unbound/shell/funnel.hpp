@@ -14,6 +14,7 @@
 #include "src/unbound/shell/screen_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -221,6 +222,14 @@ void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState
 ///   adoptForcedTeam changes the funnel. When join_funnel.team ends this call different from how
 ///   it began, remembered_spawn and reopen_with_spot reset.
 void syncFunnelFromView(FunnelState& state, SessionView const& view);
+
+/// \brief Forgets a remembered spot whose zone the picking team lost: when
+///   spawnSpotLost(map, pickingTeam(state), zoneOwnersForMap(view, map), the spot's x, y),
+///   remembered_spawn and reopen_with_spot reset.
+/// \detail Nothing else changes: no request is issued, the screen stays. Nothing happens without a
+///   remembered spot, and while zoneOwnersForMap(view, map) is empty.
+///   Frame order (shell::stepShell): right after syncFunnelFromView, before updateDeath.
+void forgetLostSpot(FunnelState& state, SessionView const& view, GameMap const& map);
 
 /// \brief The cameras started watching: map-edit mode ends and app_mode becomes k_playing.
 void startWatching(FunnelState& state, ScreenState& screen);

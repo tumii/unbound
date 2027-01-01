@@ -66,7 +66,8 @@ struct FunnelState {
     bool have_live_pick = false;    ///< a spawn drag is live on the map screen
     bool map_pan_active = false;    ///< a right-button pan of the map view is live
     /// The last published spawn point and facing; a confirm with no click reuses it. Unset until
-    /// the first spawn is published.
+    /// the first spawn is published, and again once forgotten: a team, map or mode change, or its
+    /// zone lost (forgetLostSpot, shell/funnel.hpp).
     std::optional<Slice> remembered_spawn;
     /// The loadout the next spawn uses; changed only by a loadout pick.
     Loadout pending_loadout = defaultLoadout(suit::SuitType::k_light);
