@@ -38,6 +38,7 @@
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/voice_line.hpp"
@@ -73,6 +74,41 @@ TEST(MapPathForStemTest, MapStemOfPathGivesTheStemBack) {
     for (std::string const s : {"ubd_cave", "raindance_t2", "a", "x_1_2", "a.b"}) {
         EXPECT_EQ(mapStemOfPath(mapPathForStem(s)), s) << s;
     }
+}
+
+// -- dropZoneEvents ------------------------------------------------------------
+
+// A ring of flag captures stamped 0, 1, ..., each of the flag of the given zone.
+std::deque<MatchEventTag> ringOf(std::vector<std::int32_t> const& zones) {
+    std::deque<MatchEventTag> ring;
+    for (std::int32_t const zone : zones) {
+        MatchEventData event;
+        event.kind = MatchEventKind::k_flag_captured;
+        event.zone_index = zone;
+        ring.push_back({event, static_cast<std::int64_t>(ring.size())});
+    }
+    return ring;
+}
+
+// The stamps of what dropZoneEvents leaves of ringOf(zones).
+std::vector<std::int64_t> stampsLeftOf(std::vector<std::int32_t> const& zones) {
+    std::deque<MatchEventTag> ring = ringOf(zones);
+    dropZoneEvents(&ring);
+    std::vector<std::int64_t> stamps;
+    for (MatchEventTag const& tag : ring) {
+        EXPECT_EQ(tag.event.zone_index, k_flag_no_zone);
+        stamps.push_back(tag.received_at_ns);
+    }
+    return stamps;
+}
+
+TEST(DropZoneEventsTest, KeepsTheEventsWithoutAZoneInTheirOrder) {
+    using Stamps = std::vector<std::int64_t>;
+    constexpr std::int32_t k_none = k_flag_no_zone;
+    EXPECT_EQ(stampsLeftOf({}), Stamps{});
+    EXPECT_EQ(stampsLeftOf({k_none, k_none, k_none}), (Stamps{0, 1, 2}));
+    EXPECT_EQ(stampsLeftOf({0, k_none, 3, 0, k_none, k_none, 1}), (Stamps{1, 4, 5}));
+    EXPECT_EQ(stampsLeftOf({0, 1, 0}), Stamps{});
 }
 
 struct Fixture {

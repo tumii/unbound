@@ -53,6 +53,17 @@ cc_library(
     deps = ["//unbound/game:game_mode"],
 )
 
+cc_test(
+    name = "zone_flag_mode_test",
+    srcs = ["zone_flag_mode_test.cc"],
+    deps = [
+        ":zone_flag_mode",
+        "//unbound/game:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "spawn_marker_visibility",
     hdrs = ["spawn_marker_visibility.hpp"],

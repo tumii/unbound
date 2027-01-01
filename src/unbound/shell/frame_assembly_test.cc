@@ -26,6 +26,7 @@
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/self_view.hpp"
+#include "src/unbound/render/spawn_zone_mesh.hpp"
 #include "src/unbound/render/spectator_hud_geometry.hpp"
 #include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/replay/status.hpp"
@@ -927,6 +928,47 @@ TEST_F(FrameAssemblyTest, EveryScreenHasTheLiveTeamOfEachSpawnZone) {
         m_view->match.zone_owners = {2};
         begin();
         EXPECT_EQ(assemble().overlays.spawn_zone_effective_teams, (Teams{1, 2}));
+    }
+}
+
+// A team-1 home zone and the spawn zone of a side base nobody owns.
+TEST_F(FrameAssemblyTest, ANeutralSideBaseIsClosedToATeamOnlyInAModeWithoutZoneFlags) {
+    spawnScreenWithAZone();
+    MapZone flag;
+    flag.kind = MapZoneKind::k_flag;
+    m_map.zones = {flag};
+    SpawnZone linked;
+    linked.footprint.radius_mm = 1000.0;
+    linked.zone_index = 0;
+    m_map.spawn_zones.push_back(linked);
+    // The side base's team on the spawn screen of a viewer on `viewer`.
+    auto const side_base = [this](std::uint8_t viewer, std::uint8_t owner) {
+        m_funnel.server_team = viewer;
+        m_view->match.zone_owners = {owner};
+        begin();
+        FrameAssembly const a = assemble();
+        EXPECT_EQ(a.overlays.spawn_zone_team, viewer) << "test setup";
+        EXPECT_EQ(a.overlays.spawn_zone_effective_teams.at(0), 1) << "the home zone never closes";
+        return a.overlays.spawn_zone_effective_teams.at(1);
+    };
+    for (ModeKind const mode : {ModeKind::k_ctf, ModeKind::k_tdm}) {
+        for (bool const announced : {false, true}) {
+            SCOPED_TRACE(std::string(modeName(mode)) + (announced ? ", announced" : ""));
+            m_view->match.mode = mode;
+            m_view->match.mode_announced = announced;
+            bool const closed = announced && mode == ModeKind::k_tdm;
+            for (std::uint8_t const viewer : {std::uint8_t{1}, std::uint8_t{2}}) {
+                std::uint8_t const team = side_base(viewer, 0);
+                EXPECT_EQ(team, closed ? k_zone_closed : k_zone_neutral);
+                EXPECT_EQ(render3d::spawnZoneShown(team, viewer), !closed);
+            }
+            for (std::uint8_t const viewer : {std::uint8_t{0}, k_spectator_team}) {
+                EXPECT_EQ(side_base(viewer, 0), k_zone_neutral) << int{viewer};
+            }
+            for (std::uint8_t const owner : {std::uint8_t{1}, std::uint8_t{2}}) {
+                EXPECT_EQ(side_base(1, owner), owner) << "an owned one never closes";
+            }
+        }
     }
 }
 
