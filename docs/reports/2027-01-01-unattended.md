@@ -4,6 +4,19 @@ Next: D8, O14
 
 The developer went unattended after the spawn marker merge. His words: coordinate with the capture zones planner for new plans (tell it when parts of its runway merged), and with the visual fidelity session when a calm machine is needed; he hopes no large smoke run is needed soon.
 
+## Resume here (cold start, written 2027-01-01 about 19:00)
+
+Usage is nearly spent until about 22:00; the developer wants no parallel agents before the reset. He allows half the machine now (before: threads 6,7,14,15, 2 jobs, 2500 MB); the visual fidelity session `free-12-21` is paused and has nothing running.
+
+1. **Model viewer engine** (`PLAN-model-viewer-engine.md`, main): worktree `agent-ab00b33a03b3ecfdb`, head c6884c4c9, tested (1223/1223) and reviewed, not merged. Its timing gate was started at 18:51 on both GPUs; results in `generated/model-view/gate/{igpu,dgpu}/timing.json`. If a file is missing, run again from that worktree, outside the sandbox, on a quiet machine, igpu then dgpu: `python3 tools/bench/model_viewer_timing.py --gpu <gpu> --no-build --out <dir>`. Both hold: merge. Only orbit or switch misses: coder sets the picture to 960x540, measure both again. Anything else misses: no merge, `RELAY BLOCKED` with both tables to `planner-12-31-aux`.
+   At the merge: both tables into this log; `docs/MAP.md` (`frame_server.hpp`, `request_guard.hpp` under serve; `model_run.hpp`, `model_viewer.hpp` under app; `model_viewer_timing.py` under tools/bench); `docs/status/config.md` (`--model-view`, protocol, `gender` key); new issue "Model viewer start: back to 10 s once the suits are baked" (plan, "The start"). 26-10-18-08 stays open.
+   After the gate: write "done" to `free-12-21`.
+2. **Capture zones, second cleanup** (`PLAN-capture-zones-cleanup.md`, on `feature/capture-zones`): worktree `agent-a6527f845c8d06f7e`, base 117a1f140, steps 1 to 3 of 4 committed (e50fe872e). Its coder was stopped while it waited; step 4 (comments, `team_outline.cpp`, the first four points "From piece 5" in the runway) may lie there uncommitted: look at `git status` first. Remove `generated/quiet-slot` before any coder goes on, since it makes coders hold. Then the one full cached unit run and the three other gates, tester, reviewer, merge into the feature branch. The plan names three issue files to file at its merge.
+3. Then, one after the other: the capture zones branch end (runway, "Branch end": docs reconciliation, new `k_game_versions` row, cloud gate with smoke, the developer's word for the merge into `main`) and `PLAN-model-viewer-page.md` (needs 1 merged).
+4. `feature/hud-editor` exists (worktree `hud-editor`) and waits for its runway from `planner-12-31-aux`. `PLAN-shadow-edges.md` waits until visual fidelity is in `main` (O8).
+
+Test rule: `bazel test --config=quiet //...`, cached; smoke only at a series end.
+
 ## Decisions taken without the developer
 
 - D1 The order stays: `PLAN-rejoin-keeps-team`, `PLAN-missing-server-map`, then `feature/capture-zones` from piece 1 on.
