@@ -224,7 +224,8 @@ struct LocalPlayerView {
     ///   (k_spectator_team while watching or unspawned in a ladder mode) --
     ///   valid without a body, unlike `state.spawn.team_id`.
     /// \detail Published by all three thread mains every frame from their own
-    ///   session_team.
+    ///   session_team. On a client without an agent id a team pick reads 0 (k_spectator_team for a
+    ///   spectate request) until a k_team_assigned or a stats row names the team.
     std::uint8_t server_team = 0;
     /// \brief How many times the server has moved this player by command (/team, /spec) this
     ///   session; the render thread reacts when the value changes.
