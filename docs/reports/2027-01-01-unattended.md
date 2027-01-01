@@ -1,6 +1,6 @@
 # Unattended run, from 2027-01-01
 
-Next: D7, O9
+Next: D7, O10
 
 The developer went unattended after the spawn marker merge. His words: coordinate with the capture zones planner for new plans (tell it when parts of its runway merged), and with the visual fidelity session when a calm machine is needed; he hopes no large smoke run is needed soon.
 
@@ -23,6 +23,7 @@ The developer went unattended after the spawn marker merge. His words: coordinat
 - O6 The tester's path guard refuses grep on headers and test files too; the tester of piece 4 went around it once with a small script (its report: one header and test files, no implementation) and disclosed it. The developer may want to let the guard allow searches of headers and tests.
 - O7 Which branch reaches `main` first, visual fidelity or capture zones? The second one joins the renderers; the visual fidelity session offers to do that. Recommended: visual fidelity first.
 - O8 `PLAN-shadow-edges.md` (main, `Pair: low`) waits until the visual fidelity branch is in `main`, as agreed with that session, unless the developer wants it earlier.
+- O9 Queued on `main`, order for the developer to pick: `PLAN-model-viewer-engine.md`, then `PLAN-model-viewer-page.md`, which starts only after the engine's timing gate passed on both GPUs. The gate needs a quiet machine for about six minutes per GPU, to be agreed with the visual fidelity session. Without his word they follow the capture-zones series.
 
 ## Plans
 
