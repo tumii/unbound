@@ -425,6 +425,7 @@ cc_library(
         "//src/unbound/render:feed_glyph",
         "//src/unbound/render:speed_unit",
         "//src/unbound/world:team_palette",
+        "//unbound/game:flag",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
         "//unbound/common:enum",
