@@ -121,6 +121,7 @@
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/debug.hpp"
 #include "unbound/kinematics/explosion.hpp"
+#include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/step_dip.hpp"
@@ -631,7 +632,7 @@ class Renderer3d final : public Renderer {
                         static_cast<double>(toMillimeters(flag.live.position.z))});
                 }
                 SDL_FColor const marker_color =
-                    opaqueSdlColor(paletteTeam(palette, flag.spawn.team_id).effect);
+                    opaqueSdlColor(paletteTeam(palette, flagTeam(flag)).effect);
                 char const* label =
                     highlight.word == ui::FlagHighlightWord::k_capture ? "CAPTURE" : "RETURN";
                 render::drawFlagMarker3d(cam, ui_w, ui_h, toVec3(pose.pole_bottom),
@@ -1790,7 +1791,8 @@ class Renderer3d final : public Renderer {
             // team's effect hue below the bloom threshold (flagPatchColor): it never clips or
             // blooms. The pole and T-bar are one rigid draw of the team's faction flag mesh
             // (buildFlagMesh) on the pose's frame: body in the team colour, marks glowing in the
-            // player colour.
+            // player colour. Every colour is flagTeam's; the mesh, glow and skin are
+            // spawn.team_id's, so a zone flag is the MERC flag in its owner's colours.
             for (std::size_t flag_index = 0; flag_index < s.flags.size(); ++flag_index) {
                 FlagState const& flag = s.flags[flag_index];
                 FlagPose pose;
@@ -1810,7 +1812,7 @@ class Renderer3d final : public Renderer {
                 Vec3 const up{0.0, 0.0, 1.0};
                 Vec3 const pole_axis = normalized(toVec3(pose.pole_top) - pole_bottom);
                 Vec3 const tbar_axis = toVec3(pose.tbar_axis);
-                ResolvedColors const team = paletteTeam(palette, flag.spawn.team_id);
+                ResolvedColors const team = paletteTeam(palette, flagTeam(flag));
                 render::Faction const faction = render::factionOfTeam(flag.spawn.team_id);
                 beginPropLighting();
                 m_entity->addRigidMesh(

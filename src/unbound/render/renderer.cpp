@@ -57,6 +57,7 @@
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/explosion.hpp"
+#include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/rope.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -1305,8 +1306,7 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera, FrameScene con
         patch.half_x_mm = toMillimetersF64(k_flag_patch_mm) * 0.5;
         patch.half_y_mm = toMillimetersF64(k_flag_patch_half_thickness_mm);
         patch.half_z_mm = toMillimetersF64(k_flag_patch_mm) * 0.5;
-        SDL_FColor const patch_color =
-            opaqueSdlColor(paletteTeam(palette, flag.spawn.team_id).effect);
+        SDL_FColor const patch_color = opaqueSdlColor(paletteTeam(palette, flagTeam(flag)).effect);
         std::array<StructurePrimitive, 1> const patch_solid{patch};
         drawStructureSlices(renderer, camera, patch_solid, scene.slice, patch_color,
                             k_structure_slice_outline);
@@ -2291,7 +2291,7 @@ void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& 
     auto const look_of = [&](render3d::SpawnZoneFill const& fill) {
         std::uint8_t const dim_team =
             render3d::teamOfFill(fill.team_id, effective_teams, fill.zone_index);
-        return ZoneLook{opaqueSdlColor(paletteTeam(palette, dim_team).effect),
+        return ZoneLook{opaqueSdlColor(render3d::spawnZoneEffect(palette, dim_team)),
                         !own_dimmed && zoneTeamServes(dim_team, viewer_team)};
     };
 

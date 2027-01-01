@@ -307,6 +307,11 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
             ego.live.body.position.y, ego.live.body.position.z};
         FlagState ahead_flag;
         ahead_flag.spawn.team_id = 2;
+        if (script.zone_owner.has_value()) {
+            ahead_flag.spawn.team_id = k_merc_team;
+            ahead_flag.spawn.zone_index = 0;
+            ahead_flag.live.owner_team = static_cast<std::uint8_t>(*script.zone_owner);
+        }
         ahead_flag.live.phase = FlagPhase::k_home;
         ahead_flag.spawn.stand = stand_point;
         ahead_flag.live.position = stand_point;

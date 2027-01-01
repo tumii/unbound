@@ -1151,6 +1151,12 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             auto const d = parseF64(std::string(value));
             if (!d || *d <= 0.0) return "invalid --flag-ahead '" + std::string(value) + "'";
             script.flag_ahead_mm = *d;
+        } else if (flag == "--zone-owner") {
+            auto const team = parseI64(std::string(value));
+            if (!team || *team < 0 || *team > k_max_teams) {
+                return "invalid --zone-owner '" + std::string(value) + "'";
+            }
+            script.zone_owner = static_cast<int>(*team);
         } else if (flag == "--box") {
             auto const d = parseF64(std::string(value));
             if (!d || *d <= 0.0) return "invalid --box '" + std::string(value) + "'";

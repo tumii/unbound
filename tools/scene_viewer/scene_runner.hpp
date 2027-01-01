@@ -100,10 +100,12 @@ struct SceneSetup {
 ///   (with `--flags`) additionally appends a team-1 `k_dropped` flag 6m ahead/2.5m left,
 ///   `return_remaining_ns` 42s; `--flag-ahead <mm>` appends a team-2 `k_home` flag on a stand that
 ///   many mm (rounded to whole mm) along +x from the ego's spawn, at its height, the ego not
-///   carrying it; `--box` appends one 2m-cube `StructurePrimitive` to (a copy of) `map.structures`,
-///   ahead of the ego along its own +x/view_yaw-0 facing, styled per `script.box_style`, and
-///   `--pole` one upright `k_frustum` cylinder (`script.pole`'s radius, from the ego's spawn height
-///   up to its height) centred its distance ahead the same way, in the map's own structure style
+///   carrying it, or with `--zone-owner <t>` the same flag as zone 0's (`spawn.team_id` 0,
+///   `spawn.zone_index` 0, `live.owner_team` t); `--box` appends one 2m-cube
+///   `StructurePrimitive` to (a copy of) `map.structures`, ahead of the ego along its own
+///   +x/view_yaw-0 facing, styled per `script.box_style`, and `--pole` one
+///   upright `k_frustum` cylinder (`script.pole`'s radius, from the ego's spawn height up to its
+///   height) centred its distance ahead the same way, in the map's own structure style
 ///   -- hence this function returns the map too. Each `script.structures` entry is appended to the
 ///   map before the agents are placed, so `makeSpawnState` and `spawnOnSurface` see them, in
 ///   order, in the map's own `structure_style`, its `yaw_deg` converted to `yaw_rad`; `--pole` and

@@ -13,6 +13,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/overview_terrain_build.hpp"
@@ -20,6 +21,7 @@
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/structure/structure_primitive.hpp"
@@ -615,11 +617,23 @@ TEST(SpawnZoneShown, FourTeamsEachViewerSeesOnlyItsOwnTeamsZones) {
     EXPECT_TRUE(spawnZoneShown(3, 3));
 }
 
+// The neutral side base: everyone sees it, a numbered viewer without being served by it.
+TEST(SpawnZoneShown, EveryViewerSeesAnUnownedFlagZone) {
+    for (std::uint8_t const viewer :
+         {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{4}, k_spectator_team}) {
+        EXPECT_TRUE(spawnZoneShown(k_zone_neutral, viewer)) << int{viewer};
+    }
+    EXPECT_FALSE(zoneTeamServes(k_zone_neutral, 1));
+    EXPECT_FALSE(zoneTeamServes(k_zone_neutral, 4));
+}
+
+// Every zone value but k_zone_neutral, which is shown without serving.
 TEST(SpawnZoneShown, EqualsZoneTeamServesForEveryNonSpectatorViewer) {
     for (int viewer = 0; viewer < 255; ++viewer) {
         for (int zone = 0; zone < 256; ++zone) {
             auto const v = static_cast<std::uint8_t>(viewer);
             auto const z = static_cast<std::uint8_t>(zone);
+            if (z == k_zone_neutral) continue;
             ASSERT_EQ(spawnZoneShown(z, v), zoneTeamServes(z, v)) << zone << " " << viewer;
         }
     }
@@ -628,6 +642,38 @@ TEST(SpawnZoneShown, EqualsZoneTeamServesForEveryNonSpectatorViewer) {
 TEST(SpawnZoneShown, IsUsableAtCompileTime) {
     static_assert(spawnZoneShown(1, 1));
     static_assert(!spawnZoneShown(2, 1));
+}
+
+// A palette whose every team slot, MERC's included, has its own hued effect colour.
+ColorPalette recolouredPalette() {
+    ColorPalette palette;
+    for (std::size_t t = 0; t < palette.teams.size(); ++t) {
+        palette.teams[t].effect = Color{static_cast<std::uint8_t>(200 + t), 10, 20, 255};
+    }
+    return palette;
+}
+
+TEST(SpawnZoneEffect, AnUnownedFlagZoneTakesTheNeutralColourUnderAnyPalette) {
+    EXPECT_EQ(spawnZoneEffect(ColorPalette{}, k_zone_neutral), k_neutral_zone_effect);
+    EXPECT_EQ(spawnZoneEffect(recolouredPalette(), k_zone_neutral), k_neutral_zone_effect);
+}
+
+TEST(SpawnZoneEffect, TheNeutralColourIsHueless) {
+    EXPECT_EQ(k_neutral_zone_effect.r, k_neutral_zone_effect.g);
+    EXPECT_EQ(k_neutral_zone_effect.g, k_neutral_zone_effect.b);
+}
+
+// Unbound (0) and closed zones included.
+TEST(SpawnZoneEffect, EveryOtherZoneTakesItsTeamsEffectColour) {
+    for (ColorPalette const& palette : {ColorPalette{}, recolouredPalette()}) {
+        for (int zone = 0; zone < 256; ++zone) {
+            auto const z = static_cast<std::uint8_t>(zone);
+            if (z == k_zone_neutral) continue;
+            EXPECT_EQ(spawnZoneEffect(palette, z), paletteTeam(palette, z).effect) << zone;
+        }
+        EXPECT_EQ(spawnZoneEffect(palette, 0), palette.teams[0].effect);
+        EXPECT_EQ(spawnZoneEffect(palette, k_zone_closed), palette.teams[0].effect);
+    }
 }
 
 TEST(SpawnZoneMeshSmoke, SkateparkFillsSitOnTheSpawnSurfaceNotOnBuriedLayerZero) {

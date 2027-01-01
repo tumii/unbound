@@ -333,7 +333,7 @@ void SpawnZoneRenderer::prepare(SDL_GPUCommandBuffer* cmd, float const mvp[16],
         std::uint8_t const dim_team =
             teamOfFill(zone.team_id, effective_teams, zone.spawn_zone_index);
         bool const serves_viewer = !own_dimmed && zoneTeamServes(dim_team, viewer_team);
-        SDL_FColor const effect = opaqueSdlColor(paletteTeam(palette, dim_team).effect);
+        SDL_FColor const effect = opaqueSdlColor(spawnZoneEffect(palette, dim_team));
         return std::pair{spawnZoneTint(effect, serves_viewer),
                          spawnZoneOutlineColor(effect, serves_viewer)};
     };

@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -32,6 +33,7 @@
 #include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/viewer_stage.hpp"
 #include "tools/scene_viewer/scene_map.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
@@ -48,6 +50,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
@@ -77,9 +80,11 @@ using unbound::ExactSpeed;
 using unbound::FireEvent;
 using unbound::FlagPhase;
 using unbound::FlagState;
+using unbound::flagTeam;
 using unbound::flatFloor;
 using unbound::GameConfig;
 using unbound::InventorySlot;
+using unbound::isZoneFlag;
 using unbound::k_inventory_slot_count;
 using unbound::Loadout;
 using unbound::PlayerState;
@@ -177,6 +182,44 @@ TEST(BuildSceneSetupTest, FlagAheadSeedsOneTeamTwoHomeFlagStraightAheadOfTheEgo)
     EXPECT_EQ(toMillimeters(flag.spawn.stand.z), toMillimeters(ego.live.body.position.z));
     EXPECT_EQ(toMillimeters(flag.live.position.x), toMillimeters(flag.spawn.stand.x));
     EXPECT_NE(ego.live.arm.item, ArmItem::k_flag);
+}
+
+// --zone-owner makes the --flag-ahead flag zone 0's with that owner, on a map without zones too,
+// and leaves its stand and phase as they are without the option.
+TEST(BuildSceneSetupTest, ZoneOwnerMakesTheFlagAheadZoneZerosFlagOfThatOwner) {
+    SceneScript script;
+    script.agents.resize(1);
+    script.flag_ahead_mm = 1800.0;
+    SceneSetup const plain = buildSceneSetup(script, flatFloor(), GameConfig{});
+    ASSERT_EQ(plain.world.flags.size(), 1u);
+    EXPECT_FALSE(isZoneFlag(plain.world.flags[0]));
+    EXPECT_EQ(flagTeam(plain.world.flags[0]), 2);
+
+    for (int const owner : {0, 1, 2, 3, 4}) {
+        SCOPED_TRACE(owner);
+        script.zone_owner = owner;
+        SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+        ASSERT_EQ(setup.world.flags.size(), 1u);
+        FlagState const& flag = setup.world.flags[0];
+        EXPECT_EQ(flag.spawn.team_id, 0);
+        EXPECT_EQ(flag.spawn.zone_index, 0);
+        EXPECT_EQ(flag.live.owner_team, owner);
+        EXPECT_EQ(flag.live.phase, FlagPhase::k_home);
+        FlagState const& unstaged = plain.world.flags[0];
+        EXPECT_QUANTITY_EQ(flag.spawn.stand.x, unstaged.spawn.stand.x);
+        EXPECT_QUANTITY_EQ(flag.spawn.stand.y, unstaged.spawn.stand.y);
+        EXPECT_QUANTITY_EQ(flag.spawn.stand.z, unstaged.spawn.stand.z);
+        EXPECT_QUANTITY_EQ(flag.live.position.x, unstaged.live.position.x);
+        EXPECT_NE(setup.world.agents[0].live.arm.item, ArmItem::k_flag);
+    }
+}
+
+TEST(BuildSceneSetupTest, ZoneOwnerWithoutFlagAheadSeedsNoFlag) {
+    SceneScript script;
+    script.agents.resize(1);
+    script.zone_owner = 1;
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    EXPECT_TRUE(setup.world.flags.empty());
 }
 
 TEST(BuildSceneSetupTest, WithoutFlagAheadOrFlagsNoFlagIsSeeded) {
@@ -1682,6 +1725,23 @@ TEST(SceneSmokeTest, AThrownFlagFliesThenRestsAndIsNotGrabbedAgain) {
     }
     EXPECT_TRUE(flew);
     EXPECT_TRUE(rested_after_flying);
+}
+
+// The whole path the scene tools take: arguments, the shipped side-base map, the staged flag.
+TEST(SceneSmokeTest, ZoneOwnerOnTheSideBaseMapStagesAZoneFlagOfThatTeam) {
+    SceneScript const script =
+        parsedScript({"--map", "ubdev_side_base", "--flag-ahead", "6000", "--zone-owner", "1"});
+    SceneSetup const setup =
+        buildSceneSetup(script, unbound::tools::resolveSceneMap(script.map_name), GameConfig{});
+
+    ASSERT_EQ(setup.world.flags.size(), 1u);
+    FlagState const& flag = setup.world.flags[0];
+    ASSERT_TRUE(isZoneFlag(flag));
+    EXPECT_EQ(flagTeam(flag), 1);
+    // The zone it names is the map's flag zone.
+    ASSERT_LT(static_cast<std::size_t>(flag.spawn.zone_index), setup.map.zones.size());
+    EXPECT_EQ(setup.map.zones[static_cast<std::size_t>(flag.spawn.zone_index)].kind,
+              unbound::MapZoneKind::k_flag);
 }
 
 // -- loadSceneConfig ----------------------------------------------------------------------------

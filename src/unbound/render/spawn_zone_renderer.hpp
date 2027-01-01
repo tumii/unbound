@@ -68,7 +68,7 @@ class SpawnZoneRenderer {
     ///   (unlit, no emissive; the target's alpha is kept), so ground and structures drawn before it
     ///   stay visible in the zone's hue. Outline: the fill's `boundary_xy_mm` as a 1 px line strip
     ///   in `spawnZoneOutlineColor(effect, serves)`, opaque, unlit, at the veil's height. `effect`
-    ///   is `opaqueSdlColor(paletteTeam(palette, t).effect)` (each of r, g, b the palette byte /
+    ///   is `opaqueSdlColor(spawnZoneEffect(palette, t))` (each of r, g, b the palette byte /
     ///   255, alpha 1 whatever the palette's alpha) of `t = teamOfFill(zone team, effective_teams,
     ///   zone index)`; `serves` is `!own_dimmed && zoneTeamServes(t, viewer_team)`.
     ///   `effective_teams` (FrameScene::spawn_zone_effective_teams, empty = none) overrides each
