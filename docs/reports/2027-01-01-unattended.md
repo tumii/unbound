@@ -1,6 +1,6 @@
 # Unattended run, from 2027-01-01
 
-Next: D6, O5
+Next: D7, O5
 
 The developer went unattended after the spawn marker merge. His words: coordinate with the capture zones planner for new plans (tell it when parts of its runway merged), and with the visual fidelity session when a calm machine is needed; he hopes no large smoke run is needed soon.
 
@@ -11,13 +11,14 @@ The developer went unattended after the spawn marker merge. His words: coordinat
 - D3 One building worktree at a time, agreed with the visual fidelity session: 2 jobs and 2500 MB for actions until it frees the full 7 GB again, threads 6,7,14,15, and no new build below 5000 MB available. The kernel's OOM killer had ended two of its renders in this night, and my Bazel server on `main` was stopped twice for a reason not found.
 - D4 Rejoin plan, beyond its design: a restarted host counts its mode changes from 0, which the client took for a mode change when `/mode` had been used before; a returning spectator then landed in the join funnel. Fixed on the same branch: the first match state after such a reconnect is a mode change only when the mode itself differs. This needs a signed baseline in `session/delayed_spool` too, and match states that arrive before the reconnect's Welcome are shown but not counted. Accepted: a `/mode` to the same mode during the outage goes unnoticed by such a client.
 - D5 A defect older than the rejoin plan is fixed on its branch: everything that arrived in one batch behind the server's Welcome (match state, roster, spectators, markers) was dropped by the client's handshake, so a fresh join showed no game mode for up to 2 s and missed a `/mode` in that time. The main loop now gets those datagrams.
+- D6 Capture zones piece 3: a held body that go-live cannot move, because even its current suit is over the suit cap, is taken out of the now neutral base and its player picks again, like every other lost spawn. The plan's criterion 5 had left the case open.
 
 ## Open points for the developer
 
 - O1 `feature/capture-zones` needs `main` merged in before its end. The merge changes files under `.claude/skills`, which my sandbox keeps read-only, and I may not go around that. One command from the repo root does it, when no agent works on that branch: `git -C .claude/worktrees/capture-zones merge main`. The first pieces can run without it.
 - O2 To playtest: P-HUD-68, the large scoreboard on Shift+Tab, with game version 2653C on every machine.
 - O3 The last debt-critic audit was on 2026-12-06, more than two weeks ago; I can run one on your word.
-- O4 Two finished worktrees cannot be removed without force: the sandbox left an empty `.vscode` in each. Nothing in them is needed, both branches are merged. `git worktree remove --force .claude/worktrees/agent-ad4ab5f33d2cfff1b` and the same for `agent-a41016a8ec4836ceb`; later ones are added here.
+- O4 Two finished worktrees cannot be removed without force: the sandbox left an empty `.vscode` in each. Nothing in them is needed, both branches are merged. `git worktree remove --force .claude/worktrees/agent-ad4ab5f33d2cfff1b` and the same for `agent-a41016a8ec4836ceb` and `agent-a0b1c5a002aceefaa`; later ones are added here.
 
 ## Plans
 
@@ -55,3 +56,10 @@ A side base's flag remembers the team that brought it home; that team cannot tak
 MERGED 8883af23e into the feature branch; only plan files differ from the reviewed tree: unit stage green (1219), the other three gates green. Smoke deferred to the branch end.
 Checklist (on the branch): STATUS touched (version block); status/simulation.md and status/maps.md touched; issues unchanged (leftovers in the runway); PLAYTEST, KEYS unchanged (nothing seeds the flag in a match yet); MAP unchanged (no header added or moved); plan removed, runway state rewritten; worktree and branch: O4.
 Runs: coder 47 calls, 73 min; tester 56, 11 min; reviewer 33, 3 min; 23 files.
+
+### Capture zones piece 2b: match rules (feature/capture-zones)
+
+CTF puts a side base's flag in play; bringing it home gives the team the base and its spawn area from the same tick, and going live makes it neutral again. Nothing of it counts for score, stats or overtime. No fix round.
+MERGED 81bc514cb into the feature branch; same tree as the reviewed one: unit stage green (1220), the other three gates green. Smoke deferred to the branch end.
+Checklist (on the branch): STATUS unchanged (its summary holds); status/modes.md and status/maps.md touched; issues unchanged (leftovers in the runway); PLAYTEST unchanged (a step comes with piece 3b); KEYS, MAP unchanged; plan removed, runway state rewritten; worktree: O4.
+Runs: coder 33 calls, 38 min; tester 75, 13 min; reviewer 42, 3 min; 24 files.
