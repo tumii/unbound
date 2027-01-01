@@ -18,11 +18,11 @@ The developer went unattended after the spawn marker merge. His words: coordinat
 - O1 `feature/capture-zones` needs `main` merged in before its end. The merge changes files under `.claude/skills`, which my sandbox keeps read-only, and I may not go around that. One command from the repo root does it, when no agent works on that branch: `git -C .claude/worktrees/capture-zones merge main`. The first pieces can run without it.
 - O2 To playtest: P-HUD-68, the large scoreboard on Shift+Tab, with game version 2653C on every machine.
 - O3 The last debt-critic audit was on 2026-12-06, more than two weeks ago; I can run one on your word.
-- O4 The finished worktrees of the capture-zones pieces cannot be removed without force: the sandbox left an empty `.vscode` in each. Nothing in them is needed, both branches are merged. `git worktree remove --force .claude/worktrees/agent-ad4ab5f33d2cfff1b` and the same for `agent-a41016a8ec4836ceb`, `agent-a0b1c5a002aceefaa`, `agent-af6af395d24f30d31`, `agent-a3101622ff91d429f`, `agent-a394d367437b5936f` and `agent-a3d5ea5092fe478ce`; later ones are added here.
+- O4 The finished worktrees of the capture-zones pieces cannot be removed without force: the sandbox left an empty `.vscode` in each. Nothing in them is needed, both branches are merged. `git worktree remove --force .claude/worktrees/agent-ad4ab5f33d2cfff1b` and the same for `agent-a41016a8ec4836ceb`, `agent-a0b1c5a002aceefaa`, `agent-af6af395d24f30d31`, `agent-a3101622ff91d429f`, `agent-a394d367437b5936f`, `agent-a3d5ea5092fe478ce` and `agent-a536992931f886d05`; later ones are added here.
 - O5 Answered, as the planner recorded it in the runway: every player sees a neutral side base on the spawn screen in grey, and the look (4c to 4e) runs with the `normal` pair.
 - O6 The tester's path guard refuses grep on headers and test files too; the tester of piece 4 went around it once with a small script (its report: one header and test files, no implementation) and disclosed it. The developer may want to let the guard allow searches of headers and tests.
 - O7 Which branch reaches `main` first, visual fidelity or capture zones? The second one joins the renderers; the visual fidelity session offers to do that. Recommended: visual fidelity first.
-- O8 `PLAN-shadow-edges.md` (main, `Pair: low`) is queued behind the capture-zones series, unless the developer wants it earlier.
+- O8 `PLAN-shadow-edges.md` (main, `Pair: low`) waits until the visual fidelity branch is in `main`, as agreed with that session, unless the developer wants it earlier.
 
 ## Plans
 
@@ -95,3 +95,10 @@ Log and announcement name the side base and show good or bad news from the viewe
 MERGED b7824c8e7 into the feature branch, tree equal to the reviewed one: unit stage green (1223), the other three gates green. Smoke deferred to the branch end.
 Checklist (on the branch): STATUS unchanged (its summary holds); status/modes.md and status/presentation.md touched; issues: 26-09-04-02 extended; PLAYTEST, KEYS, MAP unchanged; plan removed, runway state rewritten; worktree: O4. No pictures yet, they come with piece 4c.
 Runs: coder 21 calls, 10 min; tester 72, 7 min; reviewer 33, 3 min; 22 files.
+
+### Capture zones piece 4c: the look of flag and zone (feature/capture-zones)
+
+A side base's flag has its owner's colours in the world, on the compass and on its marker, and every player sees a neutral side base on the spawn screen. One fix round: the plan's MERC colour came out dark red like an enemy zone, now it is grey as the developer had decided; I read that fix and judged its new pictures myself instead of a second review and critic run. An owned side base flag is hard to tell from the team's home flag at a distance; the visual fidelity session says its new flags differ by outline alone, to be checked when the branches join.
+MERGED 9e115cbed into the feature branch, tree equal to the tested one: unit stage green (1223), the other three gates green. Smoke deferred to the branch end.
+Checklist (on the branch): STATUS unchanged (its summary holds); status/modes.md and status/presentation.md touched; issues unchanged (leftovers in the runway, one of them a decision); PLAYTEST unchanged (P-FUNNEL-46 comes with piece 4e); KEYS, MAP unchanged (no header added or moved); plan removed, runway state rewritten; worktree: O4.
+Runs: coder 29 calls, 28 min, fix 13, 12 min; tester 25 + 13, 4 + 2 min; reviewer 25, 2 min; art critic 28, 1 min; 24 files.
