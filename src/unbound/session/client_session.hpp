@@ -87,15 +87,35 @@ namespace unbound {
 ///   its own). A k_respawn_refused is decoded (its reason is not published), adds one to the
 ///   published `LocalPlayerView::respawn_refusals` (SessionViewBuilder::setRespawnRefusals) and
 ///   clears an armed spawn retry.
-///   A joiner without an agent id takes its published team from its own request: a spectate
-///   request makes it k_spectator_team, so its bodiless kind is k_watching from that iteration on
-///   (the spectator cameras and the rewind), a join or auto request makes it 0 until the server's
-///   k_team_assigned.
+///   A joiner without an agent id takes its published team from its own request, a repeated one
+///   ("Rejoin" below) included: a spectate request makes it k_spectator_team, so its bodiless kind
+///   is k_watching from that iteration on (the spectator cameras and the rewind), a join or auto
+///   request makes it 0 until the server's k_team_assigned.
 ///   Join order in a mode with teams: the host builds no body before a team pick (GameHost's "No
 ///   body before a team" rule), so a k_spawn_request that reaches the host before this client's
 ///   k_team_request is answered with k_pick_team_first_line and an unspawned Welcome, is only
 ///   remembered for a promotion, and is not replayed by the team pick; the body comes with the
 ///   first RespawnRequest sent after the team pick has reached the host.
+///   Rejoin: the thread remembers its last team choice (TeamMemory, session/team_memory.hpp); a
+///   team a k_team_assigned names, a move by the server included, is remembered like a choice. An
+///   adopted main-loop k_welcome of another stream epoch that carries k_unspawned_agent_id (a
+///   restarted host, a changed address, an outage past the host's timeout, or the answer to a
+///   re-Hello of a map wait) makes it send the held choice, if there is one, again on the new
+///   stream, before any later spawn request. So when a team is held, the host's mode has that team
+///   and a player place is free, the first RespawnRequest after the reconnect gets a body on that
+///   team without a new TeamRequest. The host ignores a team its mode lacks, and answers a request
+///   without a free player place by making the client a spectator. No body is asked for by itself,
+///   and a k_welcome with an agent id repeats nothing.
+///   Mode changes: the first k_match_state sets the baseline, and the published `mode_changes` is
+///   how far the host's count has advanced past it; it never falls. A k_match_state received while
+///   the client awaits the k_welcome of its newest Hello (awaitsHelloAnswer: an outage, a re-Hello
+///   of a map wait) is shown but not counted. After an adopted main-loop k_welcome of another
+///   stream epoch with k_unspawned_agent_id the next k_match_state sets the baseline anew, since a
+///   restarted host counts from 0: the published `mode_changes` stays, or rises by one when the
+///   mode differs from the mode of the last counted k_match_state, which is then a mode change
+///   like any other. So a `/mode` to the same mode during that wait goes unnoticed, and so does a
+///   mode that changes and changes back. A k_welcome with an agent id asks for no renewal and ends
+///   none: one still due waits for the next counted k_match_state.
 ///   Map change: every k_welcome names the map of its world (decodeWelcomeMapName); an adopted one,
 ///   the handshake's included, loads that map when it is not the loaded one and builds the client
 ///   on it, whatever k_session_info came before. So while there is a client the loaded map is the
@@ -118,11 +138,16 @@ namespace unbound {
 ///   episode (session/joiner_link.hpp: one episode at the handshake, one when an outage is
 ///   declared, one at the first re-Hello of a map wait; the nonces seeded once per thread from
 ///   std::random_device). The handshake builds the client only from a Welcome for which
-///   welcomeRestartsStream holds; a main-loop Welcome is adopted by adoptWelcome's epoch and tick
-///   rules, and resets the reliable stream (to the Welcome's epoch) only when welcomeRestartsStream
-///   holds. When the thread ends because `stop_token` was requested (after the main loop, or in the
-///   handshake once a Hello went out) it sends k_leave_repeats copies of encodeLeave(e) for every e
-///   of leaveEpochs, in that order; a k_join_refused ends it without one. A k_welcome whose map
+///   welcomeRestartsStream holds. That Welcome ends the handshake: every datagram received in one
+///   batch behind it goes, in order and ahead of newer ones, to the first main-loop iteration,
+///   which handles it like any other. So a k_match_state, k_roster_batch, k_spectators or
+///   k_spawn_markers_batch there counts at once, a k_session_info of another map starts a map
+///   wait, and a raw k_join_refused is ignored, as in every admitted session. A main-loop Welcome
+///   is adopted by adoptWelcome's epoch and tick rules, and resets the reliable stream (to the
+///   Welcome's epoch) only when welcomeRestartsStream holds. When the thread ends because
+///   `stop_token` was requested (after the main loop, or in the handshake once a Hello went out)
+///   it sends k_leave_repeats copies of encodeLeave(e) for every e of leaveEpochs, in that order;
+///   a k_join_refused ends it without one. A k_welcome whose map
 ///   generation differs from the one this client holds is adopted as a map change even when
 ///   SessionInfo::map_name did not change (`/restart`, `/mode`,
 ///   `/map` of the current map): it bypasses the staleness guard and rebuilds the reconstructor,
@@ -143,7 +168,8 @@ namespace unbound {
 ///   `k_join_refused` prints "kicked by the server" for k_kicked ("the server is full" otherwise)
 ///   and ends the session. Replay recording: a client-role replay::RecordingSession over
 ///   `replay_settings`. Every main-loop iteration starts with `clientTick()` (the handshake loop
-///   does not tick, so everything received while connecting is recorded at recording time 0);
+///   does not tick, so everything received up to the handshake's Welcome is recorded at recording
+///   time 0, and what came in one batch behind it in the first main-loop iteration);
 ///   every datagram received (the main loop: every unwrapped one) goes to `clientMessage` before
 ///   it is dispatched, a k_game_events batch that waits for its Welcome (above) only when it is
 ///   released; the handshake's Welcome and every adopted main-loop k_welcome set the

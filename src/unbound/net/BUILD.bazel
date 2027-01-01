@@ -360,10 +360,12 @@ cc_test(
     ],
 )
 
-# A joined client behind a relay that forges its host's address: what it believes (host tags).
+# A joined client behind a relay that forges its host's address: what it believes (host tags), and
+# what it keeps when its host restarts or its address changes.
 cc_test(
     name = "host_tag_session_test",
     srcs = ["host_tag_session_test.cc"],
+    shard_count = 3,
     # As udp_channel_test.
     tags = ["requires-network"],
     deps = [
@@ -389,11 +391,13 @@ cc_test(
         "//src/unbound/sync:snapshot_groups",
         "//src/unbound/sync:snapshot_records",
         "//src/unbound/testing:net_test_util",
+        "//src/unbound/ui:bodiless_kind",
         "//src/unbound/world:map_data",
         "//unbound/common:game_version",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/state:agent",
         "//unbound/state:rules",

@@ -39,6 +39,7 @@
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/host_tag.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/peer.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/round_listing.hpp"
 #include "src/unbound/net/row_batches.hpp"
@@ -74,6 +75,7 @@
 #include "src/unbound/session/session_world.hpp"
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/session/spawn_retry.hpp"
+#include "src/unbound/session/team_memory.hpp"
 #include "src/unbound/session/voice_feed.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
@@ -308,7 +310,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::uint32_t forced_team_moves = 0;
     std::uint32_t mode_changes = 0;
     std::uint32_t respawn_refusals = 0;
-    std::optional<std::uint32_t> mode_changes_baseline;
+    // The host's count at which the published one is 0. Below 0 once a restarted host counts from 0
+    // again while changes of the host before it stay published.
+    std::optional<std::int64_t> mode_changes_baseline;
+    // Whether the next counted k_match_state renews the baseline: set by an adopted main-loop
+    // Welcome of another stream epoch without an agent id, cleared only by that match state. A
+    // Welcome with an agent id leaves it: a spawn does not tell this host's count.
+    bool renew_mode_changes_baseline = false;
+    // The mode of the last counted k_match_state; meaningful once the baseline is set.
+    ModeKind counted_mode = ModeKind::k_roam;
     // The server-announced session clamp (k_session_info). Snapshots never
     // carry the constraint, so this sticky value re-applies to the predicted
     // client after every (re)build and reconcile -- otherwise a deserialized
@@ -420,13 +430,19 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::optional<std::chrono::steady_clock::time_point> first_hello_time;
     auto last_wait_notice = last_hello;
     static_cast<void>(beginHelloEpisode(joiner_link));
+    // What arrived in one batch behind the Welcome that ended the handshake (the host sends its
+    // match state, roster and markers right after it): the first main-loop iteration takes it,
+    // ahead of its own receive.
+    std::vector<Datagram> behind_welcome;
     while (!client && !stop_token.stop_requested()) {
-        for (auto const& [from, datagram] : link.receive()) {
+        std::vector<Datagram> batch = link.receive();
+        auto received = batch.begin();
+        for (; received != batch.end() && !client; ++received) {
+            std::vector<std::byte> const& datagram = received->bytes;
             try {
                 replay.clientMessage(datagram);
                 if (messageType(datagram) == MessageType::k_welcome) {
                     std::uint32_t const epoch = decodeWelcomeStreamEpoch(datagram);
-                    // ISSUE 26-12-22-25 A join can hang when the map changes during the handshake
                     if (!welcomeRestartsStream(joiner_link, epoch)) continue;
                     // Whatever can throw comes before the epoch is adopted: a refused Welcome
                     // must leave a later one of the same epoch welcome.
@@ -476,6 +492,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 // Stray/garbage datagram on an open UDP port: ignore it.
             }
         }
+        behind_welcome.assign(std::make_move_iterator(received),
+                              std::make_move_iterator(batch.end()));
         if (!client) {
             auto const now = std::chrono::steady_clock::now();
             if (now - last_hello >= std::chrono::milliseconds(500)) {
@@ -518,6 +536,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // so there is no round trip to wait out here) -- session_team alone
     // cannot tell a deliberate watch from "no stats row seen yet".
     bool watching_by_choice = false;
+    // The last team choice, repeated to a host that no longer knows this client.
+    TeamMemory team_memory;
     RequestCursor chat_cursor;
     RequestCursor voice_cursor;
     RequestCursor poll_cursor;
@@ -833,7 +853,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // (welcomeRestartsStream), before anything after it is unwrapped; a Welcome of the old
         // stream resets nothing.
         bool reliable_restart_pending = awaitsReliableRestart(joiner_link);
-        for (auto& [from, raw] : link.receive()) {
+        std::vector<Datagram> arrivals = std::exchange(behind_welcome, {});
+        std::ranges::move(link.receive(), std::back_inserter(arrivals));
+        for (auto& [from, raw] : arrivals) {
             if (provesHostAlive(joiner_link, raw)) {
                 last_server_datagram = std::chrono::steady_clock::now();
             }
@@ -1037,6 +1059,20 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             std::printf("[net] spawned as agent %llu\n",
                                         static_cast<unsigned long long>(joiner_link.local_id));
                         }
+                        // A new stream without an agent id: the host may be a restarted one, which
+                        // counts its mode changes from 0, and it holds no team for us, so the last
+                        // choice goes out again, ahead of every later spawn request. The published
+                        // team follows it as it does for a fresh pick without an id.
+                        if (joiner_link.stream_epoch != held_epoch &&
+                            joiner_link.local_id == k_unspawned_agent_id) {
+                            renew_mode_changes_baseline = true;
+                            if (team_memory.held) {
+                                reliable.send(encodeTeamRequest(*team_memory.held));
+                                session_team = team_memory.held->kind == TeamRequestKind::k_spectate
+                                                   ? k_spectator_team
+                                                   : 0;
+                            }
+                        }
                         break;
                     }
                     case MessageType::k_snapshot_part:
@@ -1111,16 +1147,30 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // what the team picker must offer from.
                         announced_match_state = decodeMatchState(datagram);
                         match_state_since_map = true;
-                        if (!mode_changes_baseline) {
-                            mode_changes_baseline = announced_match_state->mode_changes;
-                        }
-                        if (announced_match_state->mode_changes - *mode_changes_baseline !=
-                            mode_changes) {
-                            mode_changes =
-                                announced_match_state->mode_changes - *mode_changes_baseline;
-                            // A delayed picture gets to the change later (after its publish below).
-                            if (!delayed_spool.hasPicture()) watching_by_choice = false;
-                            session_view.setModeChanges(mode_changes);
+                        // While a Hello is unanswered the state may be a restarted host's that came
+                        // before its Welcome: shown, not counted.
+                        if (!awaitsHelloAnswer(joiner_link)) {
+                            std::int64_t const host_count = announced_match_state->mode_changes;
+                            if (!mode_changes_baseline) {
+                                mode_changes_baseline = host_count;
+                            } else if (renew_mode_changes_baseline) {
+                                bool const other_mode = announced_match_state->mode != counted_mode;
+                                mode_changes_baseline =
+                                    host_count - mode_changes - (other_mode ? 1 : 0);
+                            }
+                            renew_mode_changes_baseline = false;
+                            counted_mode = announced_match_state->mode;
+                            std::int64_t const counted = host_count - *mode_changes_baseline;
+                            if (counted > mode_changes) {
+                                mode_changes = static_cast<std::uint32_t>(counted);
+                                // A delayed picture gets to the change later (after its publish
+                                // below).
+                                if (!delayed_spool.hasPicture()) watching_by_choice = false;
+                                session_view.setModeChanges(mode_changes);
+                                noteTeamModeChange(team_memory, announced_match_state->mode,
+                                                   rulesFor(announced_match_state->mode).life,
+                                                   announced_match_state->team_count);
+                            }
                         }
                         // SessionInfo carries no team_count of its own (see adopt_session_info's
                         // own comment) -- update ONLY team_count, keeping the session info as-is.
@@ -1274,6 +1324,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         {
                             TeamAssignedData const assigned = decodeTeamAssigned(datagram);
                             session_team = assigned.team_id;
+                            noteTeamAssigned(team_memory, assigned.team_id);
                             if (assigned.forced) {
                                 session_view.setForcedTeamMoves(++forced_team_moves);
                                 watching_by_choice = assigned.team_id == k_spectator_team;
@@ -1511,8 +1562,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // comes back on the next snapshot as AgentSpawn::team_id, or, while delayed, as a
             // k_team_assigned.
             if (std::optional<TeamRequest> const team_request = team_cursor.take(team_buffer)) {
-                watching_by_choice =
-                    team_request->spectate && !ui::isLocalDuelist(session_view.current().match);
+                bool const forfeit =
+                    team_request->spectate && ui::isLocalDuelist(session_view.current().match);
+                watching_by_choice = team_request->spectate && !forfeit;
                 // Without an id no stats row ever names our team, so the pick itself does (an auto
                 // pick until its k_team_assigned).
                 if (joiner_link.local_id == k_unspawned_agent_id) {
@@ -1526,6 +1578,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     team_request->spectate || team_request->auto_pick ? 0 : team_request->team_id;
                 data.role = team_request->role;
                 reliable.send(encodeTeamRequest(data));
+                noteTeamRequest(team_memory, data, forfeit);
             }
 
             // Suicide: a one-shot like the team pick (a dropped datagram would
@@ -1831,11 +1884,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // Nothing of a kill-cam or highlight runs over a delayed match: a request is used up.
             static_cast<void>(spool.killcam_cursor.take(killcam_requests));
             spool.gate.settle(false, spool.live_epoch_ns, sound_queue);
-            // Before the server's own count is known (no k_match_state yet) no change counts.
-            delayed_spool.publish(
-                session_view.current(), spool.playback_cursor.take(playback_commands),
-                mode_changes_baseline.value_or(std::numeric_limits<std::uint32_t>::max()), wall,
-                nowNs(), session_view_buffer, sound_queue, scene_queue);
+            // Before the server's own count is known (no counted k_match_state yet, or none since
+            // the baseline is due for renewal) no change counts.
+            std::int64_t const spool_baseline =
+                renew_mode_changes_baseline
+                    ? std::numeric_limits<std::int64_t>::max()
+                    : mode_changes_baseline.value_or(std::numeric_limits<std::int64_t>::max());
+            delayed_spool.publish(session_view.current(),
+                                  spool.playback_cursor.take(playback_commands), spool_baseline,
+                                  wall, nowNs(), session_view_buffer, sound_queue, scene_queue);
             std::uint32_t const shown = delayed_spool.view().local.mode_changes;
             if (shown != shown_mode_changes) watching_by_choice = false;
             shown_mode_changes = shown;

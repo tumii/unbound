@@ -1998,6 +1998,34 @@ cc_test(
     ],
 )
 
+# A joined client's last team choice, repeated to a host that no longer knows it; pure, SDL-free.
+cc_library(
+    name = "team_memory",
+    srcs = ["team_memory.cpp"],
+    hdrs = ["team_memory.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:messages",
+        "//unbound/game:game_mode",
+        "//unbound/game:mode_change",
+        "//unbound/game:player_role",
+    ],
+)
+
+cc_test(
+    name = "team_memory_test",
+    srcs = ["team_memory_test.cc"],
+    deps = [
+        ":team_memory",
+        "//src/unbound/net:messages",
+        "//unbound/game:game_mode",
+        "//unbound/game:mode_change",
+        "//unbound/game:player_role",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A joined client's retry of a spawn request whose Welcome never came; pure, SDL-free.
 cc_library(
     name = "spawn_retry",
@@ -2040,6 +2068,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":spawn_retry",
+        ":team_memory",
         ":session_sounds",
         ":delayed_spool",
         ":held_game_events",
@@ -2286,6 +2315,7 @@ cc_test(
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_bundle",
         "//src/unbound/net:round_listing",
+        "//src/unbound/net:row_batches",
         "//src/unbound/replay:codec",
         "//src/unbound/replay:format",
         "//src/unbound/replay:settings",
@@ -2303,9 +2333,11 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
+        "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
+        "//unbound/state:agent_identity",
         "//unbound/state:controls",
         "//unbound/state:ended_round",
         "//unbound/state:events",
