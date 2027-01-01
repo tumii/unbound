@@ -83,6 +83,7 @@ TEST(StepMapLoad, DefaultStateIsEmpty) {
     EXPECT_TRUE(s.pending.empty());
     EXPECT_FALSE(s.box_presented);
     EXPECT_FALSE(s.loaded_at_ns.has_value());
+    EXPECT_TRUE(s.failed.empty());
 }
 
 TEST(StepMapLoad, NoChangeDrawsAndLoadsNothing) {
@@ -306,9 +307,11 @@ void expectMatchesStepMapLoad(MapLoadState const& start, std::string_view loadin
     EXPECT_EQ(a.box_presented, b.box_presented);
     EXPECT_EQ(a.loaded_at_ns, b.loaded_at_ns);
     EXPECT_EQ(a.shown, b.shown);
+    EXPECT_EQ(a.failed, b.failed);
 }
 
-// Idle, pending unpresented, pending presented, holding: the states stepMapLoad branches on.
+// Idle, pending unpresented, pending presented, holding, failed: the states stepMapLoad branches
+// on.
 std::vector<MapLoadState> branchStates() {
     MapLoadState idle;
     MapLoadState pending_unpresented;
@@ -319,7 +322,10 @@ std::vector<MapLoadState> branchStates() {
     MapLoadState holding;
     holding.shown = k_x;
     holding.loaded_at_ns = k_t0;
-    return {idle, pending_unpresented, pending_presented, holding};
+    MapLoadState failed;
+    failed.shown = k_x;
+    failed.failed = k_x;
+    return {idle, pending_unpresented, pending_presented, holding, failed};
 }
 
 TEST(StepSessionMapLoad, EmptyLoadingMatchesStepMapLoadInEveryBranch) {
@@ -426,6 +432,108 @@ TEST(StepSessionMapLoad, LoadingDuringAHoldClearsTheHold) {
     EXPECT_FALSE(f.load_now);
     EXPECT_FALSE(s.loaded_at_ns.has_value());
     EXPECT_EQ(s.shown, k_y);
+}
+
+// --- a load that fails ---
+
+// `name` is announced, its box presented and its load run, which fails.
+void failTheLoadOf(MapLoadState& s, std::string_view name, std::int64_t now) {
+    EXPECT_FALSE(stepMapLoad(s, name, k_cur, now).load_now);
+    markMapLoadBoxPresented(s);
+    ASSERT_TRUE(stepMapLoad(s, name, k_cur, now + k_frame).load_now);
+    noteMapLoadFailed(s);
+}
+
+// How many of `frames` frames load `announced` when every load fails and the box is presented
+// whenever it is drawn.
+int loadsOver(MapLoadState& s, std::string_view announced, int frames, std::int64_t now) {
+    int loads = 0;
+    for (int i = 0; i < frames; ++i, now += k_frame) {
+        MapLoadFrame const f = stepSessionMapLoad(s, "", announced, k_cur, now);
+        if (f.draw_box) markMapLoadBoxPresented(s);
+        if (!f.load_now) continue;
+        ++loads;
+        noteMapLoadFailed(s);
+    }
+    return loads;
+}
+
+TEST(NoteMapLoadFailed, KeepsTheNameAndDropsTheBoxAndTheHold) {
+    MapLoadState s;
+    s.pending = k_x;
+    s.box_presented = true;
+    s.loaded_at_ns = k_t0;
+    noteMapLoadFailed(s);
+    EXPECT_EQ(s.failed, k_x);
+    EXPECT_TRUE(s.pending.empty());
+    EXPECT_FALSE(s.box_presented);
+    EXPECT_FALSE(s.loaded_at_ns.has_value());
+}
+
+TEST(NoteMapLoadFailed, WithoutAPendingNameNothingHappens) {
+    MapLoadState s;
+    s.shown = k_x;
+    s.failed = k_y;
+    s.loaded_at_ns = k_t0;
+    noteMapLoadFailed(s);
+    EXPECT_TRUE(s.pending.empty());
+    EXPECT_FALSE(s.box_presented);
+    EXPECT_EQ(s.shown, k_x);
+    EXPECT_EQ(s.failed, k_y);
+    EXPECT_EQ(s.loaded_at_ns, std::optional<std::int64_t>(k_t0));
+}
+
+TEST(StepMapLoad, AFailedNameIsNeitherLoadedNorDrawnWhileItStaysAnnounced) {
+    MapLoadState s;
+    ASSERT_NO_FATAL_FAILURE(failTheLoadOf(s, k_x, k_t0));
+    for (int i = 2; i < 200; ++i) {
+        MapLoadFrame const f = stepMapLoad(s, k_x, k_cur, k_t0 + i * k_frame);
+        markMapLoadBoxPresented(s);
+        ASSERT_FALSE(f.load_now) << i;
+        ASSERT_FALSE(f.draw_box) << i;
+        ASSERT_TRUE(s.pending.empty()) << i;
+    }
+}
+
+// An empty name, the loaded map or another one in between makes the failed name a new announcement:
+// its box first, then one load.
+TEST(StepMapLoad, AFailedNameIsTriedAgainOnceAfterAnythingElseWasAnnounced) {
+    for (std::string_view const between :
+         {std::string_view{}, std::string_view{k_cur}, std::string_view{k_y}}) {
+        SCOPED_TRACE(between);
+        MapLoadState s;
+        ASSERT_NO_FATAL_FAILURE(failTheLoadOf(s, k_x, k_t0));
+        (void)stepMapLoad(s, between, k_cur, k_t0 + 2 * k_frame);
+        EXPECT_TRUE(s.failed.empty());
+        MapLoadFrame const again = stepMapLoad(s, k_x, k_cur, k_t0 + 3 * k_frame);
+        EXPECT_TRUE(again.draw_box);
+        EXPECT_FALSE(again.load_now);
+        markMapLoadBoxPresented(s);
+        EXPECT_EQ(loadsOver(s, k_x, 50, k_t0 + 4 * k_frame), 1);
+    }
+}
+
+TEST(StepSessionMapLoad, ASessionLoadOfTheFailedNameLetsItsAnnouncementLoadOnce) {
+    MapLoadState s;
+    ASSERT_NO_FATAL_FAILURE(failTheLoadOf(s, k_x, k_t0));
+    MapLoadFrame const loading = stepSessionMapLoad(s, k_x, k_cur, k_cur, k_t0 + 2 * k_frame);
+    EXPECT_TRUE(loading.draw_box);
+    EXPECT_FALSE(loading.load_now);
+    EXPECT_TRUE(s.failed.empty());
+    markMapLoadBoxPresented(s);
+    EXPECT_EQ(loadsOver(s, k_x, 50, k_t0 + 3 * k_frame), 1);
+}
+
+// `loading` equal to the loaded map is no load either.
+TEST(StepSessionMapLoad, WithoutASessionLoadAFailedNameStaysFailed) {
+    MapLoadState s;
+    ASSERT_NO_FATAL_FAILURE(failTheLoadOf(s, k_x, k_t0));
+    for (std::string_view const loading : {std::string_view{}, std::string_view{k_cur}}) {
+        MapLoadFrame const f = stepSessionMapLoad(s, loading, k_x, k_cur, k_t0 + 2 * k_frame);
+        EXPECT_FALSE(f.load_now);
+        EXPECT_FALSE(f.draw_box);
+        EXPECT_EQ(s.failed, k_x);
+    }
 }
 
 }  // namespace

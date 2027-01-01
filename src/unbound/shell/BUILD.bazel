@@ -42,7 +42,10 @@ cc_library(
     srcs = ["connect_progress.cpp"],
     hdrs = ["connect_progress.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//unbound/common:game_version"],
+    deps = [
+        "//unbound/common:file_kinds",
+        "//unbound/common:game_version",
+    ],
 )
 
 cc_test(

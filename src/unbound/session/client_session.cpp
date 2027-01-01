@@ -266,7 +266,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // awaitsReliableRestart and the receive loop's reliable_restart_pending.
     JoinerLink joiner_link;
     joiner_link.hello_nonce = static_cast<std::uint32_t>(std::random_device{}());
-    // A quitting client's k_leave copies, one set per epoch the host may hold for it
+    // A leaving client's k_leave copies, one set per epoch the host may hold for it
     // (leaveEpochs), so the host releases its body and slot at once.
     auto const send_leaves = [&] {
         for (std::uint32_t const epoch : leaveEpochs(joiner_link)) {
@@ -296,6 +296,20 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         return client_map;
     };
     std::string loaded_map_name = initial_map_name;
+    // What the connecting box shows: seconds_waiting is
+    // measured from the FIRST Hello this attempt sends, not from thread start.
+    ConnectProgress connect_progress;
+    // Ends the session over a server map that does not load: says why on the console and in the
+    // view and gives the place on the host back. The caller returns from the thread.
+    auto const leave_without_map = [&](std::string const& name) {
+        connect_progress.refusal = ConnectRefusal::k_map_missing;
+        connect_progress.missing_map = name;
+        std::printf("[net] %s:%u: left -- %s\n", host_address.c_str(), port,
+                    mapMissingText(name).c_str());
+        send_leaves();
+        session_view.setConnectProgress(connect_progress);
+        session_view.publish(session_view_buffer);
+    };
     // The ego's team as the host has it, learned from the authoritative scoreboard rows -- a
     // spectator has no body, so no snapshot carries it. Declared here (rather than after the
     // handshake loop, its ordinary first use) so adopt_session_info below -- called from BOTH
@@ -326,9 +340,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // first announcement (assume clamped, the default) arrives.
     std::optional<MovementConstraint> announced_constraint;
     // Loads `name` (the map of a session info or of a Welcome) into reloaded_map/active_map; a
-    // no-op for the loaded map and for an empty name.
-    auto const reload_map_for = [&](std::string const& name) {
-        if (name.empty() || name == loaded_map_name) return;
+    // no-op for the loaded map and for an empty name. False when the map failed to load: the
+    // caller then leaves the session (leave_without_map).
+    auto const reload_map_for = [&](std::string const& name) -> bool {
+        if (name.empty() || name == loaded_map_name) return true;
         try {
             std::string const path = platform::resolveRuntimePath(name);
             GameMap loaded = loadMap(path);
@@ -337,8 +352,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             active_map = reloaded_map.get();
             loaded_map_name = name;
             std::printf("[net] server map '%s' -- loaded\n", name.c_str());
+            return true;
         } catch (std::exception const& e) {
             std::printf("[net] server map '%s' -- failed to load: %s\n", name.c_str(), e.what());
+            return false;
         }
     };
     // The map named by the most recently received SessionInfo, updated unconditionally: tells
@@ -347,16 +364,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::string last_announced_map_name = initial_map_name;
     bool match_state_since_map = false;
     auto last_hello = std::chrono::steady_clock::now() - std::chrono::seconds(60);
-    auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) {
+    // False when the map it names failed to load: the caller then leaves the session.
+    auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) -> bool {
         SessionInfoData const info = decodeSessionInfo(datagram);
         announced_constraint = info.constraint;
         if (delay.delayed) {
             if (client) client->setConstraintOverride(info.constraint);
             if (!info.map_name.empty()) last_announced_map_name = info.map_name;
             held_session_info = datagram;
-            return;
+            return true;
         }
-        begin_replay_map(info.map_name);
         if (!info.map_name.empty() && info.map_name != last_announced_map_name) {
             match_state_since_map = false;
             MatchViewState stale_match = session_view.current().match;
@@ -391,12 +408,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             session_view.setPresentation(WorldPresentation{});
             session_view.publish(session_view_buffer);
         }
-        reload_map_for(info.map_name);
+        if (!reload_map_for(info.map_name)) return false;
+        begin_replay_map(info.map_name);
         // Restarted only after the blocking load: a Welcome that arrived during it is received
         // before the first Hello of the wait is due.
         if (map_changing && joiner_link.awaiting_map_welcome) {
             last_hello = std::chrono::steady_clock::now();
         }
+        return true;
     };
     // The announced sim rules (phase + friendly_fire): a snapshot never
     // carries friendly_fire (see SessionRules), so this sticky value re-applies
@@ -424,9 +443,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         announced_sim_rules = r;
         if (client) client->setMatchOverride(r.friendly_fire);
     };
-    // What the connecting box shows: seconds_waiting is
-    // measured from the FIRST Hello this attempt sends, not from thread start.
-    ConnectProgress connect_progress;
     std::optional<std::chrono::steady_clock::time_point> first_hello_time;
     auto last_wait_notice = last_hello;
     static_cast<void>(beginHelloEpisode(joiner_link));
@@ -453,7 +469,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     joiner_link.local_id = decodeWelcomeAgentId(datagram);
                     setClientReplayViewer(replay, joiner_link.local_id);
                     next_action_seq = std::max(next_action_seq, action_seq_floor);
-                    reload_map_for(world_map);
+                    if (!reload_map_for(world_map)) {
+                        leave_without_map(world_map);
+                        return;
+                    }
                     begin_replay_map(world_map);
                     client.emplace(shared_active_map(), joiner_link.local_id, world,
                                    k_input_log_capacity, next_action_seq);
@@ -471,7 +490,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     connect_progress.connected = true;
                     session_view.setConnectProgress(connect_progress);
                 } else if (messageType(datagram) == MessageType::k_session_info) {
-                    adopt_session_info(datagram);
+                    if (!adopt_session_info(datagram)) {
+                        leave_without_map(last_announced_map_name);
+                        return;
+                    }
                 } else if (messageType(datagram) == MessageType::k_sim_rules) {
                     adopt_sim_rules(datagram);
                 } else if (messageType(datagram) == MessageType::k_join_refused) {
@@ -916,6 +938,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                          decodeWelcomeMapGeneration(datagram), world_ns,
                                          decodeWelcomeStreamEpoch(datagram)});
                         if (!adoption) break;
+                        // The client below is built on the map of its own world, whichever of this
+                        // Welcome and the session info came first.
+                        if (!reload_map_for(world_map)) {
+                            leave_without_map(world_map);
+                            return;
+                        }
                         stats_assembler.restart();
                         roster_assembler.restart();
                         markers_assembler.restart();
@@ -961,9 +989,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // reliable sequence at 1: the receive loop above already reset `reliable`
                         // when it met this Welcome, so bundles after it are judged afresh.
                         setClientReplayViewer(replay, joiner_link.local_id);
-                        // The client below is built on the map of its own world, whichever of this
-                        // Welcome and the session info came first.
-                        reload_map_for(world_map);
                         if (client) next_action_seq = client->nextActionSeq();
                         next_action_seq =
                             std::max(next_action_seq, decodeWelcomeActionSeqFloor(datagram));
@@ -1133,7 +1158,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     case MessageType::k_session_info:
                         // The session clamp: feed the sticky override + tell the
                         // app which view toggles the session allows.
-                        adopt_session_info(datagram);
+                        if (!adopt_session_info(datagram)) {
+                            leave_without_map(last_announced_map_name);
+                            return;
+                        }
                         break;
                     case MessageType::k_sim_rules:
                         // The announced phase + friendly_fire: feed the sticky

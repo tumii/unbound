@@ -2148,6 +2148,7 @@ cc_test(
     # A server-administered map change: a second, distinct real map to reload.
     data = [
         "//maps:ubd_cave",
+        "//maps:ubd_drop",
         "//maps:ubdev_testbed",
     ],
     deps = [
@@ -2236,6 +2237,7 @@ cc_test(
         "//src/unbound/replay:settings",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/server:game_host",
+        "//src/unbound/shell:connect_progress",
         "//src/unbound/shell:playback_command",
         "//src/unbound/shell:session_datums",
         "//src/unbound/sync",
@@ -2321,6 +2323,7 @@ cc_test(
         "//src/unbound/replay:settings",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/server:game_host",
+        "//src/unbound/shell:connect_progress",
         "//src/unbound/shell:session_datums",
         "//src/unbound/sync",
         "//src/unbound/sync:latched_input_buffer",

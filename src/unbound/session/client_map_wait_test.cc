@@ -4,8 +4,9 @@
 // first Hello of that wait goes out 500 ms after the new map is loaded, the next ones every
 // 500 ms"): a real client thread against a GameHost over loopback UDP, one host tick per 10 ms. The
 // new map is a tiny file or, for a slow load, a named pipe the test feeds late. On the same link:
-// remote rounds of a late joiner, of one whose uplink stalls, the sound of a remote blast, and what
-// arrives in one batch behind the handshake's Welcome.
+// remote rounds of a late joiner, of one whose uplink stalls, the sound of a remote blast, what
+// arrives in one batch behind the handshake's Welcome, and a client that cannot load the server's
+// map ("A map that does not load ... ends the thread").
 
 #include <fcntl.h>
 #include <gtest/gtest.h>
@@ -14,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -28,6 +30,7 @@
 #include <set>
 #include <span>
 #include <stdexcept>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -50,6 +53,7 @@
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/session/client_session.hpp"
+#include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/latched_input_buffer.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
@@ -385,12 +389,17 @@ class ClientMapWaitTest : public ::testing::Test {
         m_host->configureServerInfo("test", k_first_map, 8, /*local_player_is_playing=*/false);
         m_host->setAdminPassword(k_password);
         if (m_before_the_join) m_before_the_join();
-        m_client = std::jthread(
-            runClientThread, &m_input, &m_view, &m_respawn, &m_identity, &m_team, &m_suicide,
-            &m_chat, &m_sounds, &m_scenes, &m_map, k_first_map, std::string("127.0.0.1"),
-            m_udp->localPort(), PlayerIdentity{}, /*replay_buffer=*/nullptr, m_replay_settings,
-            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
+        m_client = std::jthread([this](std::stop_token stop) {
+            runClientThread(std::move(stop), &m_input, &m_view, &m_respawn, &m_identity, &m_team,
+                            &m_suicide, &m_chat, &m_sounds, &m_scenes, &m_map, k_first_map,
+                            "127.0.0.1", m_udp->localPort(), PlayerIdentity{},
+                            /*replay_buffer=*/nullptr, m_replay_settings,
+                            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+                            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr,
+                            nullptr);
+            m_client_returned = true;
+        });
+        if (!m_waits_for_the_join) return;
         ASSERT_TRUE(until([&] { return m_view.read().connect.connected; })) << "never connected";
         run(milliseconds(100));
     }
@@ -502,6 +511,39 @@ class ClientMapWaitTest : public ::testing::Test {
         requestABody(0.0);
         EXPECT_TRUE(until([&] { return m_view.read().local.has_body; })) << "no body";
     }
+    // Nobody stops the client: it says which map it cannot load, returns, and its leave, not the
+    // host's timeout, frees its place.
+    void expectItLeavesForWantOfTheNewMap() {
+        ASSERT_TRUE(until([&] { return m_client_returned.load(); })) << "it stays";
+        ConnectProgress const progress = m_view.read().connect;
+        EXPECT_EQ(progress.refusal, ConnectRefusal::k_map_missing);
+        EXPECT_EQ(progress.missing_map, k_new_map);
+        TickPoint const returned = m_host->state().tick;
+        auto const waited = [&] { return m_host->state().tick - returned; };
+        auto const well_before_the_timeout = k_client_timeout_ticks / 2 * k_physics_tick_ns * ns;
+        EXPECT_TRUE(until(
+            [&] { return m_host->joinerCount() == 0 || waited() >= well_before_the_timeout; }));
+        EXPECT_EQ(m_host->joinerCount(), 0U) << "the host waits for its timeout";
+        EXPECT_LT(waited(), well_before_the_timeout);
+    }
+    // Nothing reaches the client until it has declared an outage and said Hello again.
+    void cutTheLinkUntilItSaysHello() {
+        std::size_t const hellos = m_link->hellos.size();
+        m_link->loses = [](Bytes const&, bool) { return true; };
+        m_link->loss_percent = 100;
+        ASSERT_TRUE(until([&] { return m_link->hellos.size() > hellos; })) << "no outage declared";
+        m_link->loses = nullptr;
+    }
+    // A host of generation 0 on the new map takes the place of the one there is.
+    void restartTheHostOnTheNewMap() {
+        m_host.emplace(
+            m_map, WorldState{}, &*m_link,
+            [this](Loadout const& l, double x, double y) {
+                return makeSpawnState(m_map, x, y, l, 0 * ns);
+            },
+            256, 5);
+        m_host->configureServerInfo("test", k_new_map, 8, /*local_player_is_playing=*/false);
+    }
     // The client is in the new map's match: a spawn request gets it a body there.
     void expectItSpawnsOnTheNewMap() {
         expectItSpawns();
@@ -540,6 +582,8 @@ class ClientMapWaitTest : public ::testing::Test {
     // joins.
     WorldState m_start_world;
     std::function<void()> m_before_the_join;
+    // Cleared by a derived fixture whose client may leave instead of joining.
+    bool m_waits_for_the_join = true;
     replay::Settings m_replay_settings;
     std::filesystem::path m_old_directory;
     std::optional<UdpChannel> m_udp;
@@ -557,6 +601,7 @@ class ClientMapWaitTest : public ::testing::Test {
     SnapshotBuffer<ChatRequest> m_chat;
     SoundQueue m_sounds;
     SoundSceneQueue m_scenes;
+    std::atomic<bool> m_client_returned = false;
     std::jthread m_client;  // last: joined before the buffers it reads die
 };
 
@@ -667,38 +712,6 @@ TEST_F(ClientMapWaitTest, AShotKeptForTheWelcomeOutlivesAMalformedOne) {
     ASSERT_EQ(m_link->hellos.size(), hellos) << "test setup: too slow";
     m_link->release();
     EXPECT_TRUE(until(shows_the_round)) << "the shot was lost";
-}
-
-// The client has no file of the new map: it plays on with the map it had, and every session info
-// that names the missing one makes it wait for a Welcome again.
-TEST_F(ClientMapWaitTest, AMapThatFailsToLoadDropsTheClientAtEveryLaterSessionInfo) {
-    std::optional<Bytes> info;
-    bool loses_infos = false;
-    m_link->loses = [&](Bytes const& message, bool) {
-        if (!carries(message, MessageType::k_session_info)) return false;
-        info = message;
-        return loses_infos;
-    };
-    m_host->changeMap(k_new_stem, m_map, WorldState{});
-    ASSERT_TRUE(until([&] { return info.has_value(); })) << "test setup: no session info";
-    ASSERT_FALSE(std::filesystem::exists(k_new_map)) << "test setup";
-    run(milliseconds(200));
-    loses_infos = true;  // the host repeats it; from here on it comes only when the test sends it
-    ASSERT_NO_FATAL_FAILURE(expectItSpawns());
-
-    auto const has_a_body = [&] { return m_view.read().local.has_body; };
-    for (int i = 0; i < 2; ++i) {
-        ASSERT_TRUE(until(has_a_body)) << "no Welcome took it back, " << i;
-        std::size_t const hellos = m_link->hellos.size();
-        run(k_hello_by);
-        ASSERT_TRUE(has_a_body()) << "it does not play on, " << i;
-        ASSERT_EQ(m_link->hellos.size(), hellos) << "it still waits, " << i;
-        m_udp->broadcast(*info);
-        EXPECT_TRUE(until([&] { return !has_a_body(); })) << "session info " << i;
-        EXPECT_TRUE(until([&] { return m_link->hellos.size() > hellos; })) << "session info " << i;
-    }
-    EXPECT_TRUE(until(has_a_body)) << "no Welcome took it back";
-    m_link->loses = nullptr;
 }
 
 // Without a client no outage is declared: the wait stays one Hello episode, with one nonce.
@@ -975,6 +988,111 @@ TEST_F(WelcomeFirstJoinTest, AJoinThatMeetsTheWelcomeBeforeTheSessionInfoPlaysOn
     }
 }
 
+// --- a map the client cannot load ---
+
+// Which of the two messages that name the map reaches the client; the other one is lost.
+enum class NamedBy : std::uint8_t { k_session_info, k_welcome };
+
+std::string nameOf(::testing::TestParamInfo<NamedBy> const& param) {
+    return param.param == NamedBy::k_welcome ? "Welcome" : "SessionInfo";
+}
+
+// The client has no file of the new map.
+template <typename Base>
+class MissingMap : public Base, public ::testing::WithParamInterface<NamedBy> {
+   protected:
+    // From here on only the message GetParam() names gets through.
+    void loseTheOtherMessage() {
+        MessageType const lost =
+            GetParam() == NamedBy::k_welcome ? MessageType::k_session_info : MessageType::k_welcome;
+        this->m_link->loses = [lost](Bytes const& message, bool) { return carries(message, lost); };
+    }
+    void changeToTheMissingMap() {
+        ASSERT_FALSE(std::filesystem::exists(k_new_map)) << "test setup";
+        this->m_host->changeMap(k_new_stem, this->m_map, WorldState{});
+    }
+};
+
+using MissingMapChangeTest = MissingMap<ClientMapWaitTest>;
+
+TEST_F(ClientMapWaitTest, SmokeAMapChangeToAMapWithoutAFileEndsTheSession) {
+    expectItSpawns();
+    ASSERT_FALSE(std::filesystem::exists(k_new_map)) << "test setup";
+    m_host->changeMap(k_new_stem, m_map, WorldState{});
+    ASSERT_NO_FATAL_FAILURE(expectItLeavesForWantOfTheNewMap());
+    EXPECT_TRUE(m_view.read().connect.connected) << "a session ended, not a join";
+}
+
+TEST_P(MissingMapChangeTest, EitherMessageThatNamesTheMapEndsTheSession) {
+    expectItSpawns();
+    loseTheOtherMessage();
+    ASSERT_NO_FATAL_FAILURE(changeToTheMissingMap());
+    expectItLeavesForWantOfTheNewMap();
+}
+
+INSTANTIATE_TEST_SUITE_P(NamedBy, MissingMapChangeTest,
+                         ::testing::Values(NamedBy::k_session_info, NamedBy::k_welcome), nameOf);
+
+TEST_F(ClientMapWaitTest, AMapFileThatDoesNotDecodeEndsTheSession) {
+    std::ofstream(k_new_map, std::ios::binary) << "this is no map";
+    ASSERT_THROW((void)loadMap(k_new_map), std::runtime_error) << "test setup";
+    m_host->changeMap(k_new_stem, m_map, WorldState{});
+    expectItLeavesForWantOfTheNewMap();
+}
+
+// The host is on the missing map before the client says Hello.
+class MissingMapJoinTest : public MissingMap<ClientMapWaitTest> {
+   protected:
+    MissingMapJoinTest() {
+        m_waits_for_the_join = false;
+        m_before_the_join = [this] {
+            changeToTheMissingMap();
+            loseTheOtherMessage();
+        };
+    }
+};
+
+TEST_P(MissingMapJoinTest, TheClientLeaves) { expectItLeavesForWantOfTheNewMap(); }
+
+INSTANTIATE_TEST_SUITE_P(NamedBy, MissingMapJoinTest,
+                         ::testing::Values(NamedBy::k_session_info, NamedBy::k_welcome), nameOf);
+
+// The handshake ends on a map the client has; the session info right behind it, in the same batch,
+// names the missing one. The Welcome of that map is lost.
+class MissingMapBehindTheWelcomeTest : public ClientMapWaitTest {
+   protected:
+    MissingMapBehindTheWelcomeTest() {
+        m_waits_for_the_join = false;
+        behindTheHandshakesWelcome([this] {
+            m_link->loses = [](Bytes const& message, bool) {
+                return carries(message, MessageType::k_welcome) &&
+                       decodeWelcomeMapGeneration(message) == 1;
+            };
+            m_host->changeMap(k_new_stem, m_map, WorldState{});
+        });
+    }
+};
+
+TEST_F(MissingMapBehindTheWelcomeTest, TheClientLeaves) {
+    ASSERT_NO_FATAL_FAILURE(expectItLeavesForWantOfTheNewMap());
+    EXPECT_EQ(m_host->mapGeneration(), 1U) << "test setup";
+    EXPECT_TRUE(m_view.read().connect.connected) << "test setup: the handshake's Welcome came";
+}
+
+using MissingMapReconnectTest = MissingMap<ClientMapWaitTest>;
+
+TEST_P(MissingMapReconnectTest, AHostThatComesBackOnAMapWithoutAFileIsLeft) {
+    expectItSpawns();
+    ASSERT_NO_FATAL_FAILURE(cutTheLinkUntilItSaysHello());
+    restartTheHostOnTheNewMap();
+    loseTheOtherMessage();
+    m_link->loss_percent = 0;
+    expectItLeavesForWantOfTheNewMap();
+}
+
+INSTANTIATE_TEST_SUITE_P(NamedBy, MissingMapReconnectTest,
+                         ::testing::Values(NamedBy::k_session_info, NamedBy::k_welcome), nameOf);
+
 // --- what arrives in one batch behind the handshake's Welcome ---
 
 class MapChangeBehindTheWelcomeTest : public ClientMapWaitTest {
@@ -1071,6 +1189,20 @@ class TeamMapWaitTest : public ClientMapWaitTest {
         rules.warmup_s = 600;  // no phase change in the test
         m_host->setModeRules(rules);
     }
+    // The client picks team 2, then loses the host, which comes back on the new map; no session
+    // info gets through from there on, and no pick has come since.
+    void pickThenReconnectToTheNewMap() {
+        m_team.publish(TeamRequest{.request_id = 1, .team_id = 2});
+        ASSERT_TRUE(until([&] { return !m_link->team_requests.empty(); })) << "test setup: no pick";
+        ASSERT_NO_FATAL_FAILURE(cutTheLinkUntilItSaysHello());
+        m_link->team_requests.clear();
+        restartTheHostOnTheNewMap();
+        setTeamRules();
+        m_link->loses = [](Bytes const& message, bool) {
+            return carries(message, MessageType::k_session_info);
+        };
+        m_link->loss_percent = 0;
+    }
 };
 
 // The host restarts while the client waits for a map's Welcome, so nobody there knows the pick.
@@ -1082,13 +1214,7 @@ TEST_F(TeamMapWaitTest, AHelloOfTheWaitAnsweredWithoutAnAgentIdRepeatsThePick) {
     changeToASmallMap();
     ASSERT_TRUE(until([&] { return m_link->hellos.size() > seen; })) << "no Hello at all";
     m_link->discard();
-    m_host.emplace(
-        m_map, WorldState{}, &*m_link,
-        [this](Loadout const& l, double x, double y) {
-            return makeSpawnState(m_map, x, y, l, 0 * ns);
-        },
-        256, 5);
-    m_host->configureServerInfo("test", k_new_map, 8, /*local_player_is_playing=*/false);
+    restartTheHostOnTheNewMap();
     setTeamRules();
 
     ASSERT_TRUE(until([&] { return m_link->team_requests.contains(*m_link->nonces.back()); }))
@@ -1099,6 +1225,21 @@ TEST_F(TeamMapWaitTest, AHelloOfTheWaitAnsweredWithoutAnAgentIdRepeatsThePick) {
     EXPECT_EQ(repeated.team_id, 2);
     expectItSpawnsOnTheNewMap();
     EXPECT_EQ(m_view.read().local.state.spawn.team_id, 2);
+}
+
+// Only the Welcome of the restarted host names its map.
+TEST_F(TeamMapWaitTest, AReconnectToAHostOnAMapTheClientHasRepeatsThePick) {
+    saveMap(m_map, k_new_map);
+    ASSERT_NO_FATAL_FAILURE(pickThenReconnectToTheNewMap());
+    ASSERT_TRUE(until([&] { return !m_link->team_requests.empty(); })) << "no pick came again";
+    EXPECT_EQ(m_link->team_requests.begin()->second.team_id, 2);
+}
+
+// The test above is the control.
+TEST_F(TeamMapWaitTest, AReconnectToAHostOnAMissingMapRepeatsNoPick) {
+    ASSERT_NO_FATAL_FAILURE(pickThenReconnectToTheNewMap());
+    ASSERT_NO_FATAL_FAILURE(expectItLeavesForWantOfTheNewMap());
+    EXPECT_TRUE(m_link->team_requests.empty()) << "it picked a team on its way out";
 }
 
 // --- a Welcome loads the map it names ---
@@ -1632,6 +1773,40 @@ TEST_F(RecordedWelcomeFirstJoinTest, ARestartAfterAWelcomeFirstJoinBeginsASecond
     for (replay::DecodedReplay const& file : allFiles()) stems.push_back(file.header.map_stem);
     EXPECT_EQ(stems, (std::vector<std::string>{k_new_stem, k_new_stem}));
 }
+
+using RecordedMissingMapChangeTest = MissingMap<RecordedClientMapWaitTest>;
+
+TEST_P(RecordedMissingMapChangeTest, OnlyTheMapThatLoadedHasAFile) {
+    loseTheOtherMessage();
+    ASSERT_NO_FATAL_FAILURE(changeToTheMissingMap());
+    ASSERT_NO_FATAL_FAILURE(expectItLeavesForWantOfTheNewMap());
+    std::vector<std::string> stems;
+    for (replay::DecodedReplay const& file : allFiles()) stems.push_back(file.header.map_stem);
+    EXPECT_EQ(stems, (std::vector<std::string>{k_first_map}));
+}
+
+INSTANTIATE_TEST_SUITE_P(NamedBy, RecordedMissingMapChangeTest,
+                         ::testing::Values(NamedBy::k_session_info, NamedBy::k_welcome), nameOf);
+
+class RecordedMissingMapJoinTest : public MissingMap<RecordedClientMapWaitTest> {
+   protected:
+    RecordedMissingMapJoinTest() {
+        m_waits_for_the_join = false;
+        m_before_the_join = [this] {
+            changeToTheMissingMap();
+            loseTheOtherMessage();
+        };
+    }
+};
+
+TEST_P(RecordedMissingMapJoinTest, NoFileIsBegun) {
+    ASSERT_NO_FATAL_FAILURE(expectItLeavesForWantOfTheNewMap());
+    std::filesystem::path const directory = m_replay_settings.directory;
+    EXPECT_TRUE(!std::filesystem::exists(directory) || std::filesystem::is_empty(directory));
+}
+
+INSTANTIATE_TEST_SUITE_P(NamedBy, RecordedMissingMapJoinTest,
+                         ::testing::Values(NamedBy::k_session_info, NamedBy::k_welcome), nameOf);
 
 }  // namespace
 }  // namespace unbound

@@ -1660,8 +1660,11 @@ int main(int argc, char** argv) {
             std::string_view const loading = replay_mode || !view->map_loading
                                                  ? std::string_view{}
                                                  : std::string_view{view->map_loading->map_name};
+            // A session that left over this map owes no load: its box names the map instead.
+            bool const owes_no_load =
+                replay_mode || view->connect.refusal == unbound::ConnectRefusal::k_map_missing;
             map_load_frame = unbound::shell::stepSessionMapLoad(
-                map_load_state, loading, replay_mode ? std::string_view{} : announced.map_name,
+                map_load_state, loading, owes_no_load ? std::string_view{} : announced.map_name,
                 current_map_name, now_ns);
             if (!map_load_frame.draw_box) {
                 load_progress.reset();
@@ -1738,10 +1741,9 @@ int main(int argc, char** argv) {
                                                       static_cast<int>(load_ui.height), steady_now);
                 } catch (std::exception const& e) {
                     if (!committed) {
-                        // ISSUE 26-12-31-03 A client without the server's map is stuck instead of
-                        // being told
                         std::printf("[session] failed to load server map '%s': %s\n",
                                     announced.map_name.c_str(), e.what());
+                        unbound::shell::noteMapLoadFailed(map_load_state);
                         load_progress.reset();
                         failed = true;
                     } else {

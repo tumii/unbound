@@ -570,6 +570,11 @@ TEST(PollMapSwitchSmokeTest, AJoinersPollShowsTheHeldSwitchAndClearsAfterTheMapC
         host.tick();
     }
     EXPECT_FALSE(view.read().poll.state.map_switch.has_value()) << "a switch came back";
+    EXPECT_TRUE(pump_until([&] { return view.read().session.map_name == "maps/ubd_drop.map.ubd"; },
+                           k_session_wait_deadline))
+        << "the client never got onto the new map";
+    EXPECT_EQ(view.read().connect.refusal, ConnectRefusal::k_none) << "the client left";
+    EXPECT_EQ(host.joinerCount(), 1u);
 }
 
 // A joined client's MatchViewState::mode_announced: true once a k_match_state arrived, false from

@@ -91,6 +91,7 @@ cc_test(
     deps = [
         ":impair_relay",
         ":loopback_harness",
+        "//src/unbound/shell:connect_progress",
         "//src/unbound/shell:session_datums",
         "//src/unbound/world:chat",
         "//unbound/game:game_mode",
