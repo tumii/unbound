@@ -528,6 +528,66 @@ TEST(FindFlagDenialsTest, ADroppedFlagWithAStaleVelocityIsTreatedAsStill) {
               0 * ns);
 }
 
+// --- zone flags ---------------------------------------------------------------------------------
+
+// Makes team 0 flag `i` of `st` a zone flag, before its event is recorded.
+void linkToZone(Step& st, std::size_t i, std::uint8_t owner) {
+    for (WorldState* w : {&st.before, &st.after}) {
+        w->flags[i].spawn.zone_index = 0;
+        w->flags[i].live.owner_team = owner;
+    }
+}
+
+TEST(FindFlagDenialsTest, TheGrabOfADroppedZoneFlagBesideAnEnemyIsNoDenial) {
+    for (bool const zone : {true, false}) {
+        SCOPED_TRACE(zone);
+        Step st;
+        st.add(agentAt(1, 2, at(0, 0)));
+        st.add(agentAt(2, 1, at(1000, 0)));
+        std::size_t const f = st.flag(0, FlagPhase::k_dropped, at(0, 0));
+        if (zone) linkToZone(st, f, 0);
+        st.grab(1, f, FlagEventOrigin::k_ground);
+        if (zone) st.events.flags.back().zone_index = 0;
+        EXPECT_EQ(st.run().size(), zone ? 0u : 1u);
+    }
+}
+
+TEST(FindFlagDenialsTest, TheOwnersReturnOfItsZoneFlagBesideAnEnemyIsNoClutchReturn) {
+    Step st;
+    st.add(agentAt(1, 1, at(0, 0)));
+    st.add(agentAt(2, 2, at(1000, 0)));
+    std::size_t const f = st.flag(0, FlagPhase::k_dropped, at(0, 0));
+    linkToZone(st, f, 1);
+    st.returned(1, f, FlagEventOrigin::k_ground);
+    st.events.flags.back().zone_index = 0;
+    EXPECT_TRUE(st.run().empty());
+    EXPECT_EQ(droppedReturn(FlagEventOrigin::k_ground).run().size(), 1u) << "a team flag's return";
+}
+
+TEST(FindFlagDenialsTest, AMercFlagsDenialIsTheSameWithAZoneFlagOnEitherSideOfIt) {
+    for (std::size_t const merc : {std::size_t{0}, std::size_t{1}}) {
+        SCOPED_TRACE(merc);
+        std::size_t const zone = 1 - merc;
+        Step st;
+        st.add(agentAt(1, 2, at(0, 0)));       // grabs the MERC flag
+        st.add(agentAt(2, 1, at(1000, 0)));    // denied by that grab
+        st.add(agentAt(3, 1, at(40'000, 0)));  // grabs the zone flag
+        st.add(agentAt(4, 2, at(41'000, 0)));  // beside that grab
+        for (std::size_t i = 0; i < 2; ++i) {
+            (void)st.flag(0, FlagPhase::k_dropped, i == merc ? at(0, 0) : at(40'000, 0));
+        }
+        linkToZone(st, zone, 0);
+        st.grab(3, zone, FlagEventOrigin::k_ground);
+        st.events.flags.back().zone_index = 0;
+        st.grab(1, merc, FlagEventOrigin::k_ground);
+
+        std::vector<FlagDenial> const got = st.run();
+        expectOne(got, FlagDenialKind::k_denial, 1, 2, 0 * ns);
+        ASSERT_EQ(got.size(), 1u);
+        EXPECT_EQ(got[0].flag_index, merc);
+    }
+}
+
 // --- several events -----------------------------------------------------------------------------
 
 TEST(FindFlagDenialsTest, SeveralEventsGiveOneResultPerQualifyingEventInEventOrder) {

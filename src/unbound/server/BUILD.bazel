@@ -1492,6 +1492,8 @@ cc_test(
         "//unbound/game:voice_line",
         "//unbound/game:voice_rate",
         "//unbound/game:voice_rules",
+        "//unbound/state:agent",
+        "//unbound/state:events",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1994,6 +1996,32 @@ cc_test(
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
         "//unbound/game:rule_settings",
+        "//unbound/state:agent",
+        "//unbound/state:flag",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameServer puts the zones' flags in play in CTF alone and its zone owners follow them, also on
+# ubdev_side_base.
+cc_test(
+    name = "game_server_zone_flag_test",
+    srcs = ["game_server_zone_flag_test.cc"],
+    data = ["//maps:ubdev_side_base"],
+    deps = [
+        ":game_server",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/game:arm",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/kinematics:constraint",
+        "//unbound/kinematics:flag",
         "//unbound/state:agent",
         "//unbound/state:flag",
         "//unbound/state:world",
