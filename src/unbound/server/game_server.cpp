@@ -30,6 +30,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/voice_rate.hpp"
 #include "unbound/game/voice_rules.hpp"
 #include "unbound/kinematics/arm_pouch.hpp"
@@ -1092,7 +1093,9 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         m_flag_denials.clear();
     }
     for (FlagEvent const& flag : events.flags) {
-        if (flag.kind == FlagEventKind::k_grabbed) m_grab_calls.erase(flag.agent);
+        if (flag.kind == FlagEventKind::k_grabbed && flag.zone_index == k_flag_no_zone) {
+            m_grab_calls.erase(flag.agent);
+        }
     }
     m_world = std::move(next);
     for (FireEvent const& fire : events.fires) {
@@ -1353,9 +1356,9 @@ void GameServer::setModeRules(ModeRules const& rules) {
     m_match_stats = MatchStatsTracker{};
     m_map_table_summarized = false;
     m_event_origins = EventOrigins{};
-    FlagSeed const was_seed = flagSeedFor(m_match.rules);
+    ModeRules const before = m_match.rules;
     std::ignore = actOnMatch(SetModeRules{rules});
-    if (was_seed != flagSeedFor(m_match.rules)) resetFlags();
+    if (flagSeedChanges(m_map, before, m_match.rules)) resetFlags();
 }
 
 bool GameServer::setZoneOwners(std::vector<std::uint8_t> owners) {

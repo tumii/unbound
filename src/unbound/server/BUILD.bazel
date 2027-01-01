@@ -38,6 +38,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/game:arm",
         "//unbound/game:bot_name",
+        "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/game:match_phase",
         "//unbound/game:player_role",
@@ -1955,6 +1956,7 @@ cc_library(
         "//src/unbound/world:map_data",
         "//src/unbound/world:map_flag_modes",
         "//unbound/game:game_mode",
+        "//unbound/kinematics:flag",
         "//unbound/state:flag",
     ],
 )

@@ -97,7 +97,7 @@ class GameServer {
     /// \detail Keeps `map` without its skybox pixels (`dropSkyboxPixels`; see map()). Seeds
     ///   `m_world.flags` by `seededFlags(map, modeRules())`; at construction the rules
     ///   are `ModeRules{}`, so a team-0 stand seeds no flag until `setModeRules` turns flag scoring
-    ///   on.
+    ///   on, or to CTF for a stand linked to a zone.
     GameServer(GameMap map, Slice slice, std::size_t history_capacity);
 
     /// \brief Pre-composed world -- the listen-server/host flow, where the world already holds
@@ -108,10 +108,11 @@ class GameServer {
     ///   `initial.deployables`. `initial.flags` is kept as given when non-empty; an empty vector is
     ///   seeded by `seededFlags(map, modeRules())`, same as the other constructor; at construction
     ///   the rules are `ModeRules{}`, so a team-0 stand seeds no flag until `setModeRules` turns
-    ///   flag scoring on. Every agent already in `initial.agents` gets the same default `nameOf` as
-    ///   `addAgent` would give it (`botDisplayName` of its own `suit_type`, overridable by
-    ///   `setAgentName`) and `isPresent` true, exactly as if it had just been added -- there is no
-    ///   "pre-composed and not yet counted" state. `initial.rubber_patches` is kept as given.
+    ///   flag scoring on, or to CTF for a stand linked to a zone. Every agent already in
+    ///   `initial.agents` gets the same default `nameOf` as `addAgent` would give it
+    ///   (`botDisplayName` of its own `suit_type`, overridable by `setAgentName`) and `isPresent`
+    ///   true, exactly as if it had just been added -- there is no "pre-composed and not yet
+    ///   counted" state. `initial.rubber_patches` is kept as given.
     GameServer(GameMap map, WorldState initial, std::size_t history_capacity);
 
     /// \brief Replaces the map and world for a new match on `map`, keeping the session's roster
@@ -518,10 +519,11 @@ class GameServer {
     ///   `rules.team_count` is lower than before (an agent on a team above the new count stays
     ///   on it). A call whose `rules.kind` differs from the kind before it erases every role
     ///   record (setAgentRole); a call with the same kind keeps them.
-    ///   When `flagSeedFor(rules)` differs from `flagSeedFor` of the rules before the call, the
+    ///   When `flagSeedChanges(map(), <rules before>, rules)` (server/flag_presence.hpp), the
     ///   world's flags are replaced by `seededFlags(map(), rules)` and every agent whose arm item
-    ///   is `k_flag` gets its weapon's arm item back, as at a ResetFlags. When it is the same, the
-    ///   flags are untouched.
+    ///   is `k_flag` gets its weapon's arm item back, as at a ResetFlags. Otherwise the
+    ///   flags are untouched, and a zone flag that stays gives its zone its owner back on the next
+    ///   tick (until then the zone has its authored owner).
     ///   A ResetFlags edit (the match going live from warmup, a slice-wars reset, see
     ///   rules/match.hpp) does the same: carried flags are released and every flag is re-seeded at
     ///   home by `seededFlags(map(), modeRules())` under the rules current at that moment.
@@ -531,8 +533,9 @@ class GameServer {
     /// \brief The active mode rules.
     ModeRules const& modeRules() const { return m_match.rules; }
 
-    /// \brief The live per-zone owners (one per `map().zones`, map order): the authored owners for
-    ///   every mode but slice wars; there, `k_zone_closed` everywhere but the front. What every
+    /// \brief The live per-zone owners (one per `map().zones`, map order): the authored
+    ///   owners, except: in slice wars `k_zone_closed` everywhere but the front; in CTF each zone
+    ///   whose flag is seeded has that flag's owner. What every
     ///   selectSpawn/spawnPickRefusal call on this server must pass, and what k_match_state
     ///   carries.
     [[nodiscard]] std::vector<std::uint8_t> const& zoneOwners() const {
@@ -544,7 +547,9 @@ class GameServer {
     /// \pre Between ticks. `owners.size() == map().zones.size()` and every entry is in
     ///   [0, k_max_teams] or k_zone_closed; the active mode is not slice wars (whose front owns the
     ///   zones). A violation returns false and changes nothing.
-    /// \detail Lasts until the next setModeRules or resetWorld, which restore the authored owners.
+    /// \detail Lasts until the next setModeRules or resetWorld, which restore the authored owners;
+    /// in
+    ///   CTF the entry of a zone whose flag is seeded is overwritten by the next tick.
     ///   Returns true on success; matchStateData() carries the new owners from then on.
     [[nodiscard]] bool setZoneOwners(std::vector<std::uint8_t> owners);
 
@@ -754,9 +759,9 @@ class GameServer {
 
     /// \brief `speaker`'s announced grab time, if any.
     /// \detail Set by admitVoiceCall; erased in the step in which `speaker` grabs any enemy flag
-    ///   (a k_grabbed FlagEvent with agent == speaker, after that step's stats fold has read it),
-    ///   by resetWorld, and for everyone when a live phase begins. The stats fold reads every
-    ///   entry as StatsStepInputs::grab_calls.
+    ///   that captures no zone (a k_grabbed FlagEvent with agent == speaker and no zone, after that
+    ///   step's stats fold has read it), by resetWorld, and for everyone when a live phase begins.
+    ///   The stats fold reads every entry as StatsStepInputs::grab_calls.
     [[nodiscard]] std::optional<TickPoint> grabCallZero(std::uint64_t speaker) const;
 
     /// \brief Whether `delivery` reaches `viewer`.
@@ -821,7 +826,8 @@ class GameServer {
     ///   k_max_teams + 1 so every valid team id [1, k_max_teams] has its own slot alongside
     ///   bucket 0. Fed from the same event stream stats() consumes. A flag capture (the sim's
     ///   `FlagEventKind::k_captured`) scores only under `ScoringKind::k_captures`: it adds 1 to the
-    ///   capturing agent's team slot, in every phase (rules/match.hpp stepMatch, step 5).
+    ///   capturing agent's team slot, in every phase (rules/match.hpp stepMatch, step 5);
+    ///   a zone capture adds nothing.
     std::array<std::int64_t, k_max_teams + 1> const& teamScores() const {
         return m_match.team_scores;
     }
@@ -833,7 +839,8 @@ class GameServer {
     ///   modes and whenever ModeRules::overtime_min == 0.
     /// \detail Entered only when the live clock (time_limit_s > 0) of a continuous mode runs out,
     ///   as overtimeVerdict decides from the tick's scores (captures of that tick included) and
-    ///   its carried flags (FlagPhase::k_carried, carrier team = teamOf(holder)).
+    ///   its carried flags (FlagPhase::k_carried, carrier team = teamOf(holder)), zone flags left
+    ///   out.
     ///   k_sudden_death ends the match (live -> intermission, the same transition as a time-out)
     ///   on the first tick the scores are not tied, and, with overtime_min > 0, after
     ///   overtime_min minutes of sudden death, when overtimeVerdict (sudden_death_spent = true) is
