@@ -40,3 +40,10 @@ A client that cannot load the server's map leaves at once and a box names the ma
 MERGED 379706b66; unit stage green (1219 tests pass), the other three gates green. No smoke coverage (D2). Pictures: none, the box needs a networked join (P-NET-04).
 Checklist: STATUS unchanged (its summary holds); status/network.md and status/presentation.md touched; issues touched (26-12-31-03 closed, 27-01-01-04 to -06 filed); PLAYTEST touched (P-NET-04 extended, 875 open, 0 added, 0 retired); KEYS unchanged; MAP unchanged (no header added or moved); plan, worktree and branch removed.
 Runs: coder 34 calls, 29 min; tester 73, 18 min; reviewer 26, 3 min; 17 files.
+
+### Capture zones piece 1: map format and test map (feature/capture-zones)
+
+Maps can declare a neutral zone captured by flag, the editor edits it, and `ubdev_side_base` is the internal test map; nothing changes in play yet. No fix round; the tester's JavaScript tests and three header gaps went through the coder before the review.
+MERGED db1bd9b4a into the feature branch; the merged tree equals the reviewed one: unit stage green (1218), the other three gates green. Smoke deferred to the branch end.
+Checklist (on the branch): STATUS unchanged (names no map format number); status/maps.md and status/modes.md touched; issues unchanged (five leftovers in the runway for the cleanup plan); PLAYTEST unchanged (the plan has no step); KEYS unchanged; MAP touched (`spawn_zone.hpp`); plan, worktree and branch removed; runway state rewritten.
+Runs: coder 52 calls, about 100 min (one full rebuild with two jobs); tester 55, 9 min; reviewer 25, 2 min; 23 files.
