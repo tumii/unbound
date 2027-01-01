@@ -93,17 +93,18 @@ What the code already does, so no piece rebuilds it:
 ## Branch state (orchestrator)
 
 - Forked from `main` at 7a2dc00e8; `main` last merged in: never.
-- On the branch so far: `.smoke-deferred`, this runway and the plan of piece 1; no code.
+- On the branch so far: `.smoke-deferred`, this runway and the plans of pieces 1, 2 and 2b; no code.
 - Open issue files the branch filed: none.
 - Overlap with `feature/visual-fidelity-opus-5-6` (its session, 2026-12-31), for pieces 2 and 4: that branch has rebuilt the flag drawing and none of it is on `main`: new `flag_form.*` and `flag_cloth.*`, `flag_mesh.*` mostly rewritten, uploads in `suit_mesh_upload.*`, drawing in `renderer3d_impl.cpp`. Keep the owner-colour rule in one small function outside `flag_mesh.*`, so it can be put onto the new meshes. Open there now, best left alone: `entity_effects.*`, `entity_renderer.*`, `primitives.*`, `renderer.*`, `renderer3d_impl.cpp`, `ski_dish.*`. The orchestrator writes to that session before a piece that changes the flag's state or colour in the renderers starts.
 
 ## In flight (orchestrator)
 
-Nothing.
+Piece 1, coder running in a worktree of its own (`git worktree list`), branched from this commit.
 
 ## Resume here (orchestrator)
 
-Piece 1 is queued behind the three large-scoreboard plans on `main` (`PLAN-live-match-counts`, `PLAN-large-scoreboard-view`, `PLAN-large-scoreboard-key`) and starts once this session has its quarter of the machine. Before its coder: merge `main` into the branch, so the scoreboard's message and shell changes are in, and read piece 1's "Current state" against the result. The planner writes piece 2 next.
+Order: piece 1, then 2, then 2b, one at a time. After each merge tell the planner (`planner-12-31`), which writes pieces 3 and 4. The machine is shared with the visual fidelity session: 2 jobs, 2500 MB, `taskset -c 6,7,14,15`, no build below 5000 MB available, until that session frees more.
+`main` is not merged in yet: the merge touches `.claude/skills`, which the sandbox protects, so the developer runs `git -C .claude/worktrees/capture-zones merge main`. Until then the branch's agent files still name the older smoke rule, so briefs state the test rule themselves: `bazel test --config=quiet //...` (cached), no smoke. Piece 1 touches no file that `main` changed since the fork.
 
 ## Leftovers for the cleanup plan (orchestrator)
 
