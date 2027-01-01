@@ -1,6 +1,6 @@
 # Unattended run, from 2027-01-01
 
-Next: D8, O10
+Next: D8, O11
 
 The developer went unattended after the spawn marker merge. His words: coordinate with the capture zones planner for new plans (tell it when parts of its runway merged), and with the visual fidelity session when a calm machine is needed; he hopes no large smoke run is needed soon.
 
@@ -25,6 +25,7 @@ The developer went unattended after the spawn marker merge. His words: coordinat
 - O7 Which branch reaches `main` first, visual fidelity or capture zones? The second one joins the renderers; the visual fidelity session offers to do that. Recommended: visual fidelity first.
 - O8 `PLAN-shadow-edges.md` (main, `Pair: low`) waits until the visual fidelity branch is in `main`, as agreed with that session, unless the developer wants it earlier.
 - O9 Queued on `main`, order for the developer to pick: `PLAN-model-viewer-engine.md`, then `PLAN-model-viewer-page.md`, which starts only after the engine's timing gate passed on both GPUs. The gate needs a quiet machine for about six minutes per GPU, to be agreed with the visual fidelity session. The engine runs already (D7).
+- O10 The capture-zones planner settled four small questions by default; they hold unless the developer objects: a side base is hidden from players in team modes that cannot capture it (spectators see it); the bake refuses a mirrored spawn zone linked to a side base; a joiner with a delayed view may learn a side base's owner through spawn requests; the spawn screen may open about 300 ms late when a loss ends a client's very first spawn wait. The cleanup is two plans; the second one needs the merge of O1.
 
 ## Plans
 
