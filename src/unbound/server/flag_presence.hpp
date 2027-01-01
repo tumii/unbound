@@ -70,9 +70,8 @@ enum class FlagSeed : std::uint8_t { k_none, k_merc, k_numbered };
 ///   filtered by flagSeedFor(rules) -- k_numbered keeps flags whose team_id is not k_merc_team,
 ///   k_merc keeps only team-0 flags, k_none keeps none.
 /// \detail Every kept flag is at home and owned by nobody (`owner_team` 0), in initialFlags(map)'s
-///   order. A map with no stands gives an
-///   empty vector. `map.flag_modes` is not consulted (a map without the mode's stands simply
-///   seeds nothing of that kind). Pure.
+///   order. A map with no stands gives an empty vector. `map.flag_modes` is not consulted (a map
+///   without the mode's stands simply seeds nothing of that kind). Pure.
 [[nodiscard]] std::vector<FlagState> seededFlags(GameMap const& map, ModeRules const& rules);
 
 }  // namespace unbound

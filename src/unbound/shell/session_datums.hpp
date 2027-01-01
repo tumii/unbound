@@ -241,8 +241,8 @@ struct LocalPlayerView {
     ///   count does not lower it (runClientThread, "Mode changes"). It never falls.
     std::uint32_t mode_changes = 0;
     /// \brief How many times the server gave the local player no body this session: a refused
-    ///   non-reserve spawn request or a refused death respawn (no spawn on record, out of lives,
-    ///   suit full, out of the round). The shell reacts when the value rises.
+    ///   non-reserve spawn request or a refused death respawn (no spawn on record, a lost spawn
+    ///   spot, out of lives, suit full, out of the round). The shell reacts when the value rises.
     /// \detail Published by the local, host and client thread mains
     ///   (SessionViewBuilder::setRespawnRefusals): local play and the host count their own
     ///   refusals of the ego (GameHost::localRespawnRefusals), a client counts the

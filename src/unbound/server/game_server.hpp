@@ -535,9 +535,8 @@ class GameServer {
 
     /// \brief The live per-zone owners (one per `map().zones`, map order): the authored
     ///   owners, except: in slice wars `k_zone_closed` everywhere but the front; in CTF each zone
-    ///   whose flag is seeded has that flag's owner. What every
-    ///   selectSpawn/spawnPickRefusal call on this server must pass, and what k_match_state
-    ///   carries.
+    ///   whose flag is seeded has that flag's owner. What every selectSpawn/spawnPickRefusal call
+    ///   on this server must pass, and what k_match_state carries.
     [[nodiscard]] std::vector<std::uint8_t> const& zoneOwners() const {
         return m_match.zone_owners;
     }

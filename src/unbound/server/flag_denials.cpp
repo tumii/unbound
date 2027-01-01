@@ -60,8 +60,7 @@ bool touchesAt(GameMap const& map, PlayerState const& agent, FlagState const& fl
 }
 
 /// \brief The flag index of `event` (findFlagDenials rule 2), empty when there is none; never a
-/// zone
-///   flag.
+///   zone flag.
 std::optional<std::size_t> flagIndexOf(FlagEvent const& event, WorldState const& before,
                                        WorldState const& after) {
     std::optional<std::size_t> first;

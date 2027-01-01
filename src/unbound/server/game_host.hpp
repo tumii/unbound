@@ -418,15 +418,17 @@ struct VersionRefusals {
 ///     the set number of the roster batches also grows with every Hello the host answers. The
 ///     answers to its own team pick and spawn request come from the live match: a refusal says that
 ///     the team has no lives left or the suit is full, the latter without the count
-///     (spawnRefusalLine without show_cap). A team pick ends the delay while the joiner has not
-///     used up its time without a body (joinerDelayed); a body always does. In a teamless mode a
-///     spawn request without a team pick gives an id-less joiner its id and body and, by the next
-///     tick(), the live match. In place of the rest it gets, reliably and in order, the
-///     k_delay_batch datagrams of the DelayRing that are due at the delay, starting with a key
-///     batch (DelayRing::startFor), at most k_delay_batches_per_tick per tick and only while its
-///     outbox has more than k_delay_outbox_reserve free slots; one that fell behind the ring
-///     continues at its oldest key. A batch longer than k_max_message_bytes is left out with every
-///     batch up to the next key, and the first one of a map prints one line to stdout. Lines typed
+///     (spawnRefusalLine without show_cap), and a request for a lost spot gets the line and the
+///     refusal of "Lost spot", from which the joiner can learn the live owner of that zone. A team
+///     pick ends the delay while the joiner has not used up its time without a body
+///     (joinerDelayed); a body always does. In a teamless mode a spawn request without a team pick
+///     gives an id-less joiner its id and body and, by the next tick(), the live match. In place of
+///     the rest it gets, reliably and in order, the k_delay_batch datagrams of the DelayRing that
+///     are due at the delay, starting with a key batch (DelayRing::startFor), at most
+///     k_delay_batches_per_tick per tick and only while its outbox has more than
+///     k_delay_outbox_reserve free slots; one that fell behind the ring continues at its oldest
+///     key. A batch longer than k_max_message_bytes is left out with every batch up to the next
+///     key, and the first one of a map prints one line to stdout. Lines typed
 ///     by agents on k_spectator_team are not in the batches.
 ///   - Delay switch: k_delay_state goes out reliably after every answered Hello while
 ///     spectatorDelay() > 0, and in the tick() after joinerDelayed changed for a joiner. Its
@@ -625,20 +627,21 @@ struct VersionRefusals {
 ///     since the last changeMap or resetTeamsForNewMode, or forgotten with its lost spot) gets the
 ///     server's default pick instead: the defaultLoadout of the first k_unpicked_entrant_suits
 ///     entry spawnRefusalFor does not refuse (else the first entry, refused as any request is), at
-///     defaultSpawnRequest of its team,
-///     placed by selectSpawn like any request and not recorded as its last request. A promotion
-///     that gives a joiner's agent a body sends that joiner one plain k_welcome, as a
-///     k_spawn_request does.
+///     defaultSpawnRequest of its team, placed by selectSpawn like any request and not recorded as
+///     its last request. A promotion that gives a joiner's agent a body sends that joiner one plain
+///     k_welcome, as a k_spawn_request does.
 ///   - Lost spot: a k_spawn_request whose point is spawnSpotLost for the joiner's team (its pending
-///     funnel team without an id) is not placed. The joiner's recorded request is cleared, its
-///     marker and body stay as they are, and it gets k_spawn_spot_lost_line as one private server
-///     line. A non-reserve_only one is also answered by one k_respawn_refused(k_no_spot) on the
-///     reliable stream after the line, and by the Welcome, as for a spawnRefusalFor refusal; it
-///     builds no body and mints no id. This check comes before every other rule for spawn requests
-///     but the limit that holds one back (see "Spawn request limit"): a held one is judged when it
-///     is applied. respawnLocal does the same for the ego: recorded request cleared, line, and,
-///     not reserve_only, localRespawnRefusals() grows by one. tick() drops what is lost later (see
-///     its "Lost spawns").
+///     funnel team without an id, team 0 without either) is not placed. The joiner's recorded
+///     request is cleared, its marker and body stay as they are, and it gets k_spawn_spot_lost_line
+///     as one private server line. A non-reserve_only one is also answered by one
+///     k_respawn_refused(k_no_spot) on the reliable stream after the line, and by the Welcome, as
+///     for a spawnRefusalFor refusal; it builds no body and mints no id. This check comes before
+///     every other rule for spawn requests but the limit that holds one back (see "Spawn request
+///     limit"): a held one is judged when it is applied. respawnLocal does the same for the ego:
+///     recorded request cleared, line, and, not reserve_only, localRespawnRefusals() grows by one.
+///     tick() drops what is lost later (see its "Lost spawns"). A recorded request is judged by its
+///     own point: one that selectSpawn moved into a flag zone from a point that is not lost stays
+///     on record when that zone is lost, while the marker and a body in its spawn hold there go.
 ///   - Hello: a Hello naming this build's version but no nonce (decodeHelloNonce nullopt) is
 ///     ignored when the peer has a joiner. A Hello without a nonce from a peer that is no joiner is
 ///     not answered and its peer is disconnected. A new peer's joiner gets a reliable stream of
@@ -1504,8 +1507,9 @@ class GameHost {
 
     /// \brief Every known reservation (host ego + joiners that ever sent a spawn request past the
     ///   lost-spot, team-pick and player-place checks; a request refused by one of them records
-    ///   none and leaves an earlier marker as it was; tick() clears one whose spot is lost), the
-    ///   k_spawn_markers payload of the record feed.
+    ///   none and leaves an earlier marker as it was, but a non-reserve_only one refused a player
+    ///   place removes it; tick() clears one whose spot is lost), the k_spawn_markers payload of
+    ///   the record feed.
     /// \detail A player that becomes a spectator outside the ladder of a ladder mode (its own
     ///   request, forceSpectate, requestLocalSpectate, or a request refused a player place) loses
     ///   its reservation at once, and a spawn request that a player with an agent id sends while
@@ -1515,12 +1519,12 @@ class GameHost {
     ///   passes the lost-spot, team-pick and player-place checks asks for a body and records its
     ///   reservation like any other, also when its suit is then refused. A ladder entrant keeps its
     ///   reservation while it waits, unless its spot is lost.
-    ///   tick() sends the markers when this list's
-    ///   whole k_spawn_markers encoding differs from the last one sent, and on the slow cadence:
-    ///   this list whole to the record feed, and to each peer the k_spawn_markers_batch datagrams
-    ///   of spawnMarkersFor(peer) under one new set for the pass. Each entry carries the
-    ///   holder's `agent_id` (k_ego_agent_id for the host itself, k_unspawned_agent_id for a joiner
-    ///   without an agent id) and current team alongside its marker -- never the marker alone.
+    ///   tick() sends the markers when this list's whole k_spawn_markers encoding differs from the
+    ///   last one sent, and on the slow cadence: this list whole to the record feed, and to each
+    ///   peer the k_spawn_markers_batch datagrams of spawnMarkersFor(peer) under one new set for
+    ///   the pass. Each entry carries the holder's `agent_id` (k_ego_agent_id for the host itself,
+    ///   k_unspawned_agent_id for a joiner without an agent id) and current team alongside its
+    ///   marker -- never the marker alone.
     std::vector<SpawnMarkerEntryData> spawnMarkers() const;
 
     /// \brief The spawn-marker rows sent to the joiner at `peer` (as k_spawn_markers_batch
