@@ -1045,8 +1045,7 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// `outline_spawn_zone >= 0` exports as `"outline_color": "team"`, so baking the export gives the
 /// same index. Each region's `style` exports with it (serializeManifest's region colour rule).
 /// Zones, spawn zones and objectives also export 1:1 in map order: each zone with its footprint,
-/// kind
-/// ("capture"/"course"/"flag"), owner, name and z_span; each spawn zone with its footprint,
+/// kind ("capture"/"course"/"flag"), owner, name and z_span; each spawn zone with its footprint,
 /// team, zone link and z_span, unmirrored (default placement, no "mirror" key); each objective
 /// verbatim, its zone link included.
 /// Signs export 1:1 in map order as "signs" entries (serializeManifest writes the content key,

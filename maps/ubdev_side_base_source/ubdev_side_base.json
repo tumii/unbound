@@ -26,7 +26,8 @@
         4000,
         4000,
         3000
-      ]
+      ],
+      "outline_color": "team"
     },
     {
       "kind": "box",
@@ -39,7 +40,8 @@
         4000,
         4000,
         3000
-      ]
+      ],
+      "outline_color": "team"
     },
     {
       "kind": "box",
@@ -52,7 +54,8 @@
         2000,
         8000,
         3000
-      ]
+      ],
+      "outline_color": "team"
     }
   ],
   "zones": [

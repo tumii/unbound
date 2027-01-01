@@ -13,6 +13,8 @@ side base that is captured by flag.
 - The side base is in the east, on y = 0: the zone "side base" of kind flag, a team-0 flag stand
   and a team-0 spawn zone, both linked to it, and one box. Its stand is equally far from both team
   stands.
+- Every box takes its base's team outline ("outline_color": "team"); its nearest spawn zone is its
+  own base's.
 - Everything but the two team bases' boxes maps onto itself under y -> -y (teams swapped).
 
 Outputs (next to this script, byte-identical on every run): ubdev_side_base.json and
@@ -62,9 +64,24 @@ OBJECTIVES = [
 ]
 
 STRUCTURES = [
-    {"kind": "box", "center_mm": [-15000, -95000, 3000], "half_mm": [4000, 4000, 3000]},
-    {"kind": "box", "center_mm": [15000, 95000, 3000], "half_mm": [4000, 4000, 3000]},
-    {"kind": "box", "center_mm": [85000, 0, 3000], "half_mm": [2000, 8000, 3000]},
+    {
+        "kind": "box",
+        "center_mm": [-15000, -95000, 3000],
+        "half_mm": [4000, 4000, 3000],
+        "outline_color": "team",
+    },
+    {
+        "kind": "box",
+        "center_mm": [15000, 95000, 3000],
+        "half_mm": [4000, 4000, 3000],
+        "outline_color": "team",
+    },
+    {
+        "kind": "box",
+        "center_mm": [85000, 0, 3000],
+        "half_mm": [2000, 8000, 3000],
+        "outline_color": "team",
+    },
 ]
 
 
